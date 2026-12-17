@@ -1,0 +1,245 @@
+import type { ServerMessage } from '@slidehub/protocol';
+import { describe, expect, it } from 'vitest';
+import type { Transport } from '../ports';
+import { Hub } from './hub';
+
+class FakeTransport implements Transport {
+  sent: string[] = [];
+  closed = false;
+  throwOnSend = false;
+  constructor(readonly id: string) {}
+  send(data: string): void {
+    if (this.throwOnSend) throw new Error('socket quebrado');
+    this.sent.push(data);
+  }
+  close(): void {
+    this.closed = true;
+  }
+  messages(): ServerMessage[] {
+    return this.sent.map((s) => JSON.parse(s) as ServerMessage);
+  }
+  ofType<T extends ServerMessage['type']>(type: T) {
+    return this.messages().filter((m): m is Extract<ServerMessage, { type: T }> => m.type === type);
+  }
+}
+
+const TOKEN = 'tok-secreto';
+
+function setup() {
+  const clock = { t: 10_000, now() { return this.t; } };
+  const hub = new Hub({ serverId: 'hub-1', token: TOKEN, clock });
+  return { hub, clock };
+}
+
+function helloReceiver(hub: Hub, t: FakeTransport, clientId: string, name = clientId): void {
+  hub.connect(t);
+  hub.receive(
+    t.id,
+    JSON.stringify({ type: 'hello', clientId, name, platform: 'win32', role: 'receiver' })
+  );
+}
+
+function helloMobile(hub: Hub, t: FakeTransport, token: string): void {
+  hub.connect(t);
+  hub.receive(
+    t.id,
+    JSON.stringify({ type: 'hello', clientId: 'cel-' + t.id, name: 'Celular', platform: 'web', role: 'mobile', token })
+  );
+}
+
+describe('Hub — handshake', () => {
+  it('responde welcome ao receptor', () => {
+    const { hub } = setup();
+    const r = new FakeTransport('s1');
+    helloReceiver(hub, r, 'tela-1');
+    expect(r.ofType('welcome')[0]).toMatchObject({ serverId: 'hub-1', protocolVersion: 1 });
+  });
+
+  it('mobile com token inválido é rejeitado e desconectado (B3)', () => {
+    const { hub } = setup();
+    const m = new FakeTransport('m1');
+    helloMobile(hub, m, 'errado');
+    expect(m.ofType('error')[0]?.code).toBe('unauthorized');
+    expect(m.closed).toBe(true);
+    expect(m.ofType('welcome')).toHaveLength(0);
+  });
+
+  it('mensagem inválida gera erro sem derrubar a conexão', () => {
+    const { hub } = setup();
+    const r = new FakeTransport('s1');
+    helloReceiver(hub, r, 'tela-1');
+    hub.receive('s1', 'lixo{');
+    hub.receive('s1', JSON.stringify({ type: 'command', command: 'escape' }));
+    expect(r.ofType('error').map((e) => e.code)).toEqual(['invalid_message', 'invalid_message']);
+    expect(r.closed).toBe(false);
+  });
+
+  it('mensagem antes do hello é recusada', () => {
+    const { hub } = setup();
+    const r = new FakeTransport('s1');
+    hub.connect(r);
+    hub.receive('s1', JSON.stringify({ type: 'pong', ts: 1 }));
+    expect(r.ofType('error')[0]?.code).toBe('hello_required');
+  });
+
+  it('mesmo clientId reconectando substitui a conexão antiga', () => {
+    const { hub } = setup();
+    const a = new FakeTransport('s1');
+    const b = new FakeTransport('s2');
+    helloReceiver(hub, a, 'tela-1');
+    helloReceiver(hub, b, 'tela-1');
+    expect(a.closed).toBe(true);
+    expect(hub.getReceivers()).toHaveLength(1);
+  });
+});
+
+describe('Hub — broadcast (B2, B3)', () => {
+  it('entrega o mesmo comando e seq para todos os receptores', () => {
+    const { hub } = setup();
+    const rs = [new FakeTransport('s1'), new FakeTransport('s2'), new FakeTransport('s3')];
+    rs.forEach((r, i) => helloReceiver(hub, r, `tela-${i}`));
+    const result = hub.broadcastCommand('next', 'usb');
+    expect(result.delivered).toBe(3);
+    const cmds = rs.map((r) => r.ofType('command')[0]);
+    expect(cmds.every((c) => c?.command === 'next' && c.seq === result.seq)).toBe(true);
+  });
+
+  it('seq é monotônico crescente', () => {
+    const { hub } = setup();
+    const r = new FakeTransport('s1');
+    helloReceiver(hub, r, 'tela-1');
+    hub.broadcastCommand('next', 'usb');
+    hub.broadcastCommand('prev', 'usb');
+    hub.broadcastCommand('blackout', 'usb');
+    expect(r.ofType('command').map((c) => c.seq)).toEqual([1, 2, 3]);
+  });
+
+  it('receptor com socket quebrado não bloqueia os outros', () => {
+    const { hub } = setup();
+    const bad = new FakeTransport('s1');
+    const good = new FakeTransport('s2');
+    helloReceiver(hub, bad, 'tela-1');
+    helloReceiver(hub, good, 'tela-2');
+    bad.throwOnSend = true;
+    const result = hub.broadcastCommand('next', 'usb');
+    expect(result.delivered).toBe(1);
+    expect(good.ofType('command')).toHaveLength(1);
+  });
+
+  it('não envia comandos para mobile', () => {
+    const { hub } = setup();
+    const r = new FakeTransport('s1');
+    const m = new FakeTransport('m1');
+    helloReceiver(hub, r, 'tela-1');
+    helloMobile(hub, m, TOKEN);
+    hub.broadcastCommand('next', 'usb');
+    expect(m.ofType('command')).toHaveLength(0);
+  });
+
+  it('comando vindo de mobile autenticado é retransmitido aos receptores', () => {
+    const { hub } = setup();
+    const r = new FakeTransport('s1');
+    const m = new FakeTransport('m1');
+    helloReceiver(hub, r, 'tela-1');
+    helloMobile(hub, m, TOKEN);
+    hub.receive('m1', JSON.stringify({ type: 'command', command: 'blackout', source: 'mobile', seq: 0, sentAt: 1 }));
+    expect(r.ofType('command')[0]?.command).toBe('blackout');
+  });
+
+  it('comando vindo de receptor é recusado (forbidden)', () => {
+    const { hub } = setup();
+    const r1 = new FakeTransport('s1');
+    const r2 = new FakeTransport('s2');
+    helloReceiver(hub, r1, 'tela-1');
+    helloReceiver(hub, r2, 'tela-2');
+    hub.receive('s1', JSON.stringify({ type: 'command', command: 'next', source: 'mobile', seq: 0, sentAt: 1 }));
+    expect(r1.ofType('error')[0]?.code).toBe('forbidden');
+    expect(r2.ofType('command')).toHaveLength(0);
+  });
+
+  it('broadcast para 3 receptores leva < 10 ms (B7)', () => {
+    const { hub } = setup();
+    for (let i = 0; i < 3; i++) helloReceiver(hub, new FakeTransport(`s${i}`), `tela-${i}`);
+    const start = performance.now();
+    hub.broadcastCommand('next', 'usb');
+    expect(performance.now() - start).toBeLessThan(10);
+  });
+});
+
+describe('Hub — latência e saúde (B4, B5)', () => {
+  it('calcula latência a partir de ping/pong (mediana das últimas 5)', () => {
+    const { hub, clock } = setup();
+    const r = new FakeTransport('s1');
+    helloReceiver(hub, r, 'tela-1');
+    const rtts = [10, 2, 30, 4, 6];
+    for (const rtt of rtts) {
+      hub.tick();
+      const ping = r.ofType('ping').at(-1);
+      clock.t += rtt;
+      hub.receive('s1', JSON.stringify({ type: 'pong', ts: ping?.ts }));
+      clock.t += 2000;
+    }
+    expect(hub.getReceivers()[0]?.latencyMs).toBe(6);
+  });
+
+  it('latência é null antes do primeiro pong', () => {
+    const { hub } = setup();
+    helloReceiver(hub, new FakeTransport('s1'), 'tela-1');
+    expect(hub.getReceivers()[0]?.latencyMs).toBeNull();
+  });
+
+  it('receptor sem pong por 3 ciclos é derrubado e listado como offline', () => {
+    const { hub } = setup();
+    const r = new FakeTransport('s1');
+    helloReceiver(hub, r, 'tela-1', 'Tela Esquerda');
+    for (let i = 0; i < 4; i++) hub.tick();
+    expect(r.closed).toBe(true);
+    expect(hub.getReceivers()).toEqual([
+      { id: 'tela-1', name: 'Tela Esquerda', latencyMs: null, state: 'offline' }
+    ]);
+  });
+
+  it('pong zera a contagem de falhas', () => {
+    const { hub } = setup();
+    const r = new FakeTransport('s1');
+    helloReceiver(hub, r, 'tela-1');
+    for (let i = 0; i < 10; i++) {
+      hub.tick();
+      hub.receive('s1', JSON.stringify({ type: 'pong', ts: r.ofType('ping').at(-1)?.ts }));
+    }
+    expect(r.closed).toBe(false);
+  });
+
+  it('receptor que volta sai da lista offline', () => {
+    const { hub } = setup();
+    const r = new FakeTransport('s1');
+    helloReceiver(hub, r, 'tela-1');
+    hub.disconnect('s1');
+    expect(hub.getReceivers()[0]?.state).toBe('offline');
+    helloReceiver(hub, new FakeTransport('s2'), 'tela-1');
+    expect(hub.getReceivers()).toHaveLength(1);
+    expect(hub.getReceivers()[0]?.state).toBe('online');
+  });
+});
+
+describe('Hub — status', () => {
+  it('envia status ao mobile com receptores, armado e última tecla', () => {
+    const { hub } = setup();
+    const m = new FakeTransport('m1');
+    helloMobile(hub, m, TOKEN);
+    helloReceiver(hub, new FakeTransport('s1'), 'tela-1');
+    hub.setPresenterState({ armed: true, lastKey: 'PageDown' });
+    const last = m.ofType('status').at(-1);
+    expect(last).toMatchObject({ armed: true, lastKey: 'PageDown' });
+    expect(last?.receivers).toHaveLength(1);
+  });
+
+  it('notifica onChange em mudanças', () => {
+    const { hub } = setup();
+    let calls = 0;
+    hub.onChange(() => calls++);
+    helloReceiver(hub, new FakeTransport('s1'), 'tela-1');
+    hub.setPresenterState({ armed: true, lastKey: null });
+    expect(calls).toBeGreaterThanOrEqual(2);
+  });
+});

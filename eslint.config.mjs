@@ -17,7 +17,7 @@ export default tseslint.config(
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
-    files: ['packages/**/*.ts', 'apps/desktop/src/main/**/*.ts', 'apps/desktop/src/preload/**/*.ts'],
+    files: ['packages/**/*.ts', 'apps/desktop/src/main/**/*.ts', 'apps/desktop/src/preload/**/*.ts', 'apps/desktop/src/shared/**/*.ts'],
     languageOptions: {
       ecmaVersion: 2022,
       globals: globals.node

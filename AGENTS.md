@@ -38,3 +38,13 @@ Que executa em sequência:
 2. `npm run lint` (`eslint`)
 3. `npm run test` (`vitest`)
 4. `npm run build` (build completo dos workspaces)
+
+## 5. As 5 Revisões Obrigatórias (antes de cada commit de feature)
+
+Executar em ordem e registrar o resultado/evidência de cada uma no relatório final:
+
+1. **Requisitos:** confrontar o diff com `PRODUCT.md` e com o plano vigente em `docs/superpowers/`; nada faltando, nada fora do escopo.
+2. **Qualidade/Código:** `npm run check` completo verde (0 erros, 0 warnings); revisão crítica do diff (simplicidade, contratos de `ports.ts`, sem código morto).
+3. **Testes com evidências reais:** testes escritos antes (RED→GREEN); integração com rede real (HTTP/WS/UDP em `127.0.0.1`) e saída de teste colada como evidência; declarar explicitamente o que **não** pôde ser testado (ex.: Windows, hardware USB).
+4. **Fluxo Real/UI:** executar o app/build de verdade (Servidor + Receptor, `mobile.html` via HTTP) e verificar o fluxo ponta a ponta, não apenas testes unitários.
+5. **Segurança/Dados:** Electron (`contextIsolation`/`nodeIntegration`/`sandbox`), validação `zod` de toda entrada de rede/IPC, token da sessão no mobile, apenas `Right`/`Left`/`B` injetáveis, proteção contra path traversal, nenhum segredo/metadado de terceiros em código, logs ou Git.

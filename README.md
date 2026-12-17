@@ -10,8 +10,10 @@ Aplicativo desktop leve e multiplataforma (Windows `.exe` e macOS `.dmg`) para s
 
 Ao abrir o aplicativo, uma tela inicial direta permite escolher o papel da máquina (com opção de lembrar a escolha neste PC e botão para alternar depois no cabeçalho/configurações):
 
-1. **Servidor (Central):** sobe servidor WebSocket + HTTP local na mesma porta, recebe/monitora os Receptores com latência em `ms`, captura o passador USB físico com debounce (chave **Armado / Pausado**) e serve o **Controle Web Mobile** reserva + QR Code offline.
-2. **Receptor (Tela):** descobre o Servidor automaticamente na LAN (mDNS/UDP broadcast, com IP manual como fallback), permanece discreto na bandeja do sistema e injeta apenas as teclas nativas necessárias (`Right`, `Left`, `B`) em Windows e macOS.
+1. **Servidor (Central):** sobe servidor WebSocket + HTTP local na mesma porta (padrão `47800`, com fallback automático até `+10`), recebe/monitora os Receptores com latência em `ms`, captura o passador USB físico com debounce configurável (padrão `250 ms`, chave **Armado / Pausado**, teclas `PageDown`/`Right`, `PageUp`/`Left`, `B` e `.`) e serve o **Controle Web Mobile** reserva + QR Code SVG offline com token aleatório por sessão.
+2. **Receptor (Tela):** descobre o Servidor automaticamente na LAN via **UDP broadcast** (com IP manual apenas como fallback e reconexão automática), permanece discreto na bandeja do sistema e injeta apenas as teclas nativas necessárias (`Right`, `Left`, `B`) em Windows e macOS.
+
+> **Nota de rede em eventos:** se o roteador/AP estiver com *client isolation* (isolamento de clientes) ativado, dispositivos na mesma rede Wi-Fi não conseguem falar entre si (nem via IP manual). Desative o *client isolation* ou use rede cabeada/hotspot dedicado.
 
 ## Estrutura do Monorepo
 

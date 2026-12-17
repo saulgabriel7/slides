@@ -1,14 +1,26 @@
 import { contextBridge, ipcRenderer } from 'electron';
+import type { AppView, SlideHubBridge } from '../shared/types';
 
-export interface SlideHubAppInfo {
-  appId: string;
-  version: string;
-  protocolVersion: number;
-  platform: NodeJS.Platform;
-}
-
-const slidehubApi = {
-  getAppInfo: (): Promise<SlideHubAppInfo> => ipcRenderer.invoke('slidehub:get-app-info')
+// Em Electron com sandbox: true, o preload não pode fazer require() de módulos locais.
+const slidehubApi: SlideHubBridge = {
+  getState: () => ipcRenderer.invoke('slidehub:get-state'),
+  chooseMode: (mode, remember) => ipcRenderer.invoke('slidehub:choose-mode', { mode, remember }),
+  switchMode: () => ipcRenderer.invoke('slidehub:switch-mode'),
+  setArmed: (armed) => ipcRenderer.invoke('slidehub:set-armed', { armed }),
+  setDebounce: (ms) => ipcRenderer.invoke('slidehub:set-debounce', { ms }),
+  setManualHost: (host) => ipcRenderer.invoke('slidehub:set-manual-host', { host }),
+  setStartMinimized: (value) => ipcRenderer.invoke('slidehub:set-start-minimized', { value }),
+  testKey: (key) => ipcRenderer.invoke('slidehub:test-key', { key }),
+  hideToTray: () => ipcRenderer.invoke('slidehub:hide-to-tray'),
+  openPermissionSettings: () => ipcRenderer.invoke('slidehub:open-permission-settings'),
+  recheckPermission: () => ipcRenderer.invoke('slidehub:recheck-permission'),
+  onState: (callback) => {
+    const handler = (_event: Electron.IpcRendererEvent, view: AppView) => callback(view);
+    ipcRenderer.on('slidehub:state', handler);
+    return () => {
+      ipcRenderer.off('slidehub:state', handler);
+    };
+  }
 };
 
 contextBridge.exposeInMainWorld('slidehub', slidehubApi);

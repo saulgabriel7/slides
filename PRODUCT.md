@@ -24,15 +24,15 @@ Comportamentos obrigatórios:
 - **Troca de modo simplificada:** botão visível e direto no cabeçalho/configurações para voltar à escolha ou alternar entre Servidor e Receptor a qualquer momento, sem reinstalar nem editar arquivos manualmente.
 
 ### 3.2. Modo Servidor (Central)
-- Sobe servidor HTTP + WebSocket local na mesma porta (100% offline).
+- Sobe servidor HTTP + WebSocket local na mesma porta (100% offline, padrão `47800`).
 - Descobre e mantém lista em tempo real dos Receptores conectados, exibindo nome da tela, status e latência (ms).
-- Captura globalmente o passador USB físico (`uiohook-napi`) com debounce configurável e chave **Armado / Pausado**.
-- Gera QR Code offline e serve o **Controle Web Mobile** reserva para acionamento por celular/tablet na mesma rede local.
+- Captura globalmente o passador USB físico (`uiohook-napi`) com debounce configurável (padrão `250 ms`), feedback da última tecla capturada e chave **Armado / Pausado** (`B` e `.` disparam `blackout` apenas quando Armado).
+- Gera QR Code SVG offline com token aleatório por sessão e serve o **Controle Web Mobile** reserva (com trava anti-toque) para acionamento por celular/tablet na mesma rede local.
 
 ### 3.3. Modo Receptor (Tela)
-- Conecta automaticamente ao Servidor via descoberta na rede local (mDNS / UDP broadcast), oferecendo entrada de IP manual apenas como fallback.
+- Conecta automaticamente ao Servidor via descoberta **UDP broadcast** na rede local, oferecendo entrada de IP manual apenas como fallback e reconexão automática se a rede oscilar.
 - Opera de forma discreta na bandeja do sistema (system tray) para não atrapalhar o apresentador em tela cheia.
-- Injeta apenas as teclas nativas estritamente necessárias (`Right`, `Left`, `B`) em Windows e macOS via `koffi` (`SendInput` / `CGEventPost`).
+- Injeta apenas as teclas nativas estritamente necessárias (`Right`, `Left`, `B`) em Windows e macOS via `koffi` (`SendInput` / `CGEventPost`), com checagem clara de permissão no macOS (*Acessibilidade / 'Ignorar Proteção do Sistema e dos Apps'* e *Monitoração de Entrada*).
 
 ## 4. Não-Objetivos (Out of Scope)
 

@@ -1,0 +1,268 @@
+import dgram from 'node:dgram';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import type { SlideKey } from '@slidehub/protocol';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import WebSocket from 'ws';
+import { DEFAULT_SETTINGS, type Settings } from '../core/settings';
+import { createWsConnection } from '../adapters/ws-client';
+import { UdpDiscovery } from '../adapters/udp-discovery';
+import type { KeyInjector, PermissionChecker, PresenterCapture } from '../ports';
+import { startReceiverRuntime, type ReceiverRuntime } from './receiver-runtime';
+import { startServerRuntime, type ServerRuntime } from './server-runtime';
+import type { ServerView } from '../../shared/types';
+
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+async function waitFor(cond: () => boolean, label: string, timeoutMs = 6000) {
+  const start = Date.now();
+  while (!cond()) {
+    if (Date.now() - start > timeoutMs) throw new Error(`timeout: ${label}`);
+    await wait(10);
+  }
+}
+
+async function freeUdpPort(): Promise<number> {
+  const s = dgram.createSocket('udp4');
+  await new Promise<void>((r) => s.bind(0, '127.0.0.1', () => r()));
+  const port = s.address().port;
+  await new Promise<void>((r) => s.close(() => r()));
+  return port;
+}
+
+async function freeUdpPorts(n: number): Promise<number[]> {
+  const ports: number[] = [];
+  while (ports.length < n) {
+    const p = await freeUdpPort();
+    if (!ports.includes(p)) ports.push(p);
+  }
+  return ports;
+}
+
+class FakeCapture implements PresenterCapture {
+  private handler: ((k: string) => void) | null = null;
+  async start(onKey: (k: string) => void) {
+    this.handler = onKey;
+  }
+  async stop() {
+    this.handler = null;
+  }
+  press(key: string) {
+    this.handler?.(key);
+  }
+}
+
+class RecordingInjector implements KeyInjector {
+  pressed: Array<{ key: SlideKey; at: number }> = [];
+  async press(key: SlideKey) {
+    this.pressed.push({ key, at: performance.now() });
+  }
+  keys() {
+    return this.pressed.map((p) => p.key);
+  }
+}
+
+const granted: PermissionChecker = { check: () => ({ granted: true, guidance: null }), openSettings: () => undefined };
+const realTimers = {
+  setTimeout: (fn: () => void, ms: number) => setTimeout(fn, ms),
+  clearTimeout: (h: unknown) => clearTimeout(h as NodeJS.Timeout)
+};
+const lanInterfaces = () => ({
+  en0: [{ address: '192.168.1.50', netmask: '255.255.255.0', family: 'IPv4' as const, internal: false, mac: '', cidr: null }]
+});
+
+let dist: string;
+let udpPorts: number[];
+let server: ServerRuntime | null = null;
+let receivers: ReceiverRuntime[] = [];
+let sockets: WebSocket[] = [];
+
+/** Servidor anuncia para todas as portas; cada Receptor escuta a sua (no mesmo PC, unicast em loopback vai a um só socket). */
+const serverDiscovery = () =>
+  new UdpDiscovery({ port: udpPorts[0]!, sendPorts: udpPorts, broadcastAddresses: () => ['127.0.0.1'], intervalMs: 50 });
+const receiverDiscovery = (i: number) =>
+  new UdpDiscovery({ port: udpPorts[i]!, broadcastAddresses: () => ['127.0.0.1'], intervalMs: 50 });
+const settings = (name: string, extra: Partial<Settings> = {}): Settings => ({ ...DEFAULT_SETTINGS, deviceName: name, ...extra });
+
+beforeEach(async () => {
+  dist = fs.mkdtempSync(path.join(os.tmpdir(), 'slidehub-e2e-'));
+  fs.mkdirSync(path.join(dist, 'assets'));
+  fs.writeFileSync(path.join(dist, 'mobile.html'), '<title>mobile</title>');
+  udpPorts = await freeUdpPorts(3);
+});
+
+afterEach(async () => {
+  sockets.forEach((s) => s.terminate());
+  sockets = [];
+  await Promise.all(receivers.map((r) => r.stop()));
+  receivers = [];
+  await server?.stop();
+  server = null;
+});
+
+async function bootServer(capture: FakeCapture, preferredPort = 0) {
+  let view: ServerView | null = null;
+  server = await startServerRuntime({
+    settings: settings('central'),
+    distDir: dist,
+    discovery: serverDiscovery(),
+    capture,
+    permission: granted,
+    platform: 'linux',
+    preferredPort,
+    interfaces: lanInterfaces,
+    onView: (v) => (view = v)
+  });
+  return { getView: () => view ?? server!.getView() };
+}
+
+async function bootReceivers(n: number) {
+  const injectors: RecordingInjector[] = [];
+  for (let i = 0; i < n; i++) {
+    const injector = new RecordingInjector();
+    injectors.push(injector);
+    receivers.push(
+      await startReceiverRuntime({
+        settings: settings(`Tela ${i + 1}`),
+        platform: 'darwin',
+        discovery: receiverDiscovery(i),
+        injector,
+        permission: granted,
+        connect: createWsConnection,
+        timers: realTimers,
+        clientId: `tela-${i + 1}`,
+        onView: () => undefined
+      })
+    );
+  }
+  return injectors;
+}
+
+describe('E2E em processo: Servidor + 3 Receptores + mobile (H4)', () => {
+  it('passador USB → 3 Receptores injetam Right/Left/B quase simultaneamente', { timeout: 20_000 }, async () => {
+    const capture = new FakeCapture();
+    const { getView } = await bootServer(capture);
+    const injectors = await bootReceivers(3);
+
+    await waitFor(() => getView().receivers.filter((r) => r.state === 'online').length === 3, '3 receptores online');
+
+    // Pausado (padrão): nada acontece, mas a "última tecla" aparece.
+    capture.press('PageDown');
+    await wait(150);
+    expect(injectors.every((i) => i.pressed.length === 0)).toBe(true);
+    expect(getView().lastKey).toBe('PageDown');
+
+    server!.setArmed(true);
+    capture.press('PageDown');
+    await waitFor(() => injectors.every((i) => i.pressed.length === 1), 'next em 3 telas');
+    expect(injectors.map((i) => i.keys())).toEqual([['Right'], ['Right'], ['Right']]);
+
+    // dispersão entre as 3 telas (evidência de sincronismo)
+    const times = injectors.map((i) => i.pressed[0]!.at);
+    const spread = Math.max(...times) - Math.min(...times);
+    console.log(`[evidência] dispersão entre as 3 telas: ${spread.toFixed(2)} ms`);
+    expect(spread).toBeLessThan(50);
+
+    await wait(300);
+    capture.press('PageUp');
+    capture.press('Period');
+    await waitFor(() => injectors.every((i) => i.pressed.length === 3), 'prev + blackout');
+    expect(injectors[0]!.keys()).toEqual(['Right', 'Left', 'B']);
+
+    // latência real medida pelo ping/pong
+    await waitFor(() => getView().receivers.every((r) => r.latencyMs !== null), 'latência medida', 5000);
+    console.log(`[evidência] latências (ms): ${getView().receivers.map((r) => `${r.name}=${r.latencyMs}`).join(', ')}`);
+  });
+
+  it('Pausado: ponto (.) e PageDown não disparam nada', { timeout: 15_000 }, async () => {
+    const capture = new FakeCapture();
+    const { getView } = await bootServer(capture);
+    const injectors = await bootReceivers(1);
+    await waitFor(() => getView().receivers.some((r) => r.state === 'online'), 'receptor online');
+    capture.press('Period');
+    capture.press('PageDown');
+    await wait(200);
+    expect(injectors[0]!.pressed).toHaveLength(0);
+  });
+
+  it('controle mobile com token (do QR) comanda os 3 Receptores; token errado é barrado', { timeout: 20_000 }, async () => {
+    const capture = new FakeCapture();
+    const { getView } = await bootServer(capture);
+    const injectors = await bootReceivers(3);
+    await waitFor(() => getView().receivers.filter((r) => r.state === 'online').length === 3, '3 receptores online');
+
+    const url = new URL(getView().url);
+    expect(url.pathname).toBe('/mobile.html');
+    expect(getView().qrSvg).toContain('<svg');
+    const token = url.searchParams.get('t')!;
+    expect(token.length).toBeGreaterThanOrEqual(16);
+
+    const open = async (tok: string) => {
+      const ws = new WebSocket(`ws://127.0.0.1:${getView().port}/ws`);
+      sockets.push(ws);
+      await new Promise<void>((res, rej) => (ws.once('open', () => res()), ws.once('error', rej)));
+      ws.send(JSON.stringify({ type: 'hello', clientId: 'cel', name: 'Cel', platform: 'web', role: 'mobile', token: tok }));
+      return ws;
+    };
+
+    const bad = await open('token-errado');
+    const closed = new Promise<void>((r) => bad.once('close', () => r()));
+    await closed;
+
+    const good = await open(token);
+    await wait(100);
+    good.send(JSON.stringify({ type: 'command', command: 'blackout', source: 'mobile', seq: 1, sentAt: Date.now() }));
+    await waitFor(() => injectors.every((i) => i.pressed.length === 1), 'blackout em 3 telas via mobile');
+    expect(injectors.map((i) => i.keys()[0])).toEqual(['B', 'B', 'B']);
+  });
+
+  it('Servidor reinicia na mesma porta → Receptores reconectam sozinhos', { timeout: 30_000 }, async () => {
+    const capture = new FakeCapture();
+    let { getView } = await bootServer(capture);
+    const port = getView().port;
+    const injectors = await bootReceivers(3);
+    await waitFor(() => getView().receivers.filter((r) => r.state === 'online').length === 3, '3 online');
+
+    await server!.stop();
+    server = null;
+    await wait(200);
+
+    const capture2 = new FakeCapture();
+    ({ getView } = await bootServer(capture2, port));
+    expect(getView().port).toBe(port);
+    await waitFor(() => getView().receivers.filter((r) => r.state === 'online').length === 3, '3 reconectados', 15_000);
+
+    server!.setArmed(true);
+    capture2.press('PageDown');
+    await waitFor(() => injectors.every((i) => i.pressed.length === 1), 'next após reconexão');
+  });
+
+  it('falha de permissão no Receptor aparece no estado e não derruba nada', { timeout: 15_000 }, async () => {
+    const capture = new FakeCapture();
+    const { getView } = await bootServer(capture);
+    const failing: KeyInjector = {
+      async press() {
+        throw new Error('Sem permissão de Acessibilidade');
+      }
+    };
+    let last = '';
+    const r = await startReceiverRuntime({
+      settings: settings('Tela X'),
+      platform: 'darwin',
+      discovery: receiverDiscovery(0),
+      injector: failing,
+      permission: { check: () => ({ granted: false, guidance: 'conceda a permissão' }), openSettings: () => undefined },
+      connect: createWsConnection,
+      timers: realTimers,
+      clientId: 'tela-x',
+      onView: (v) => (last = `${v.state}|${v.detail ?? ''}|${v.permission.granted}`)
+    });
+    receivers.push(r);
+    await waitFor(() => getView().receivers.some((x) => x.state === 'online'), 'online');
+    server!.setArmed(true);
+    capture.press('PageDown');
+    await waitFor(() => last.includes('Sem permissão'), 'detalhe de erro exibido');
+    expect(last.startsWith('online|')).toBe(true);
+    expect(last.endsWith('|false')).toBe(true);
+  });
+});

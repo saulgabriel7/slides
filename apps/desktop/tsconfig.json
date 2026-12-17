@@ -9,5 +9,5 @@
       "@/*": ["./src/renderer/*"]
     }
   },
-  "include": ["src/renderer/**/*", "src/mobile/**/*", "vite.config.ts"]
+  "include": ["src/renderer/**/*", "src/mobile/**/*", "src/shared/**/*", "vite.config.ts"]
 }

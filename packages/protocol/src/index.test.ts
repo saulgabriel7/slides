@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
+  BEACON_MAX_BYTES,
   PROTOCOL_VERSION,
   commandToNativeKey,
+  decodeBeacon,
+  encodeBeacon,
+  mapPresenterKey,
   parseClientMessage,
   parseServerMessage
 } from './index';
@@ -13,15 +17,35 @@ describe('@slidehub/protocol', () => {
     expect(commandToNativeKey('blackout')).toBe('B');
   });
 
-  it('valida mensagem hello de cliente', () => {
-    const result = parseClientMessage({
-      type: 'hello',
-      clientId: 'tela-01',
-      name: 'Tela Esquerda',
-      platform: 'win32'
+  describe('hello (A1)', () => {
+    it('aceita receptor sem token', () => {
+      const result = parseClientMessage({
+        type: 'hello',
+        clientId: 'tela-01',
+        name: 'Tela Esquerda',
+        platform: 'win32',
+        role: 'receiver'
+      });
+      expect(result.success).toBe(true);
     });
 
-    expect(result.success).toBe(true);
+    it('aceita mobile com token', () => {
+      const result = parseClientMessage({
+        type: 'hello',
+        clientId: 'cel-01',
+        name: 'iPhone',
+        platform: 'web',
+        role: 'mobile',
+        token: 'abc123'
+      });
+      expect(result.success).toBe(true);
+    });
+
+    it('rejeita role inválido ou ausente', () => {
+      const base = { type: 'hello', clientId: 'x', name: 'x', platform: 'web' };
+      expect(parseClientMessage({ ...base, role: 'admin' }).success).toBe(false);
+      expect(parseClientMessage(base).success).toBe(false);
+    });
   });
 
   it('rejeita comando inválido vindo do cliente', () => {
@@ -32,7 +56,6 @@ describe('@slidehub/protocol', () => {
       seq: 1,
       sentAt: Date.now()
     });
-
     expect(result.success).toBe(false);
   });
 
@@ -42,7 +65,84 @@ describe('@slidehub/protocol', () => {
       protocolVersion: PROTOCOL_VERSION,
       serverId: 'hub-principal'
     });
-
     expect(result.success).toBe(true);
+  });
+
+  describe('status (A2)', () => {
+    it('valida status com receptores, armado e última tecla', () => {
+      const result = parseServerMessage({
+        type: 'status',
+        receivers: [
+          { id: 'r1', name: 'Tela 1', latencyMs: 3, state: 'online' },
+          { id: 'r2', name: 'Tela 2', latencyMs: null, state: 'offline' }
+        ],
+        armed: true,
+        lastKey: 'PageDown'
+      });
+      expect(result.success).toBe(true);
+    });
+
+    it('rejeita estado de receptor desconhecido e latência negativa', () => {
+      const bad = (receiver: object) =>
+        parseServerMessage({ type: 'status', receivers: [receiver], armed: false, lastKey: null });
+      expect(bad({ id: 'r', name: 'n', latencyMs: 1, state: 'zumbi' }).success).toBe(false);
+      expect(bad({ id: 'r', name: 'n', latencyMs: -1, state: 'online' }).success).toBe(false);
+    });
+  });
+
+  describe('mapPresenterKey (A3)', () => {
+    it('mapeia PageDown e Right para next', () => {
+      expect(mapPresenterKey('PageDown')).toBe('next');
+      expect(mapPresenterKey('Right')).toBe('next');
+    });
+
+    it('mapeia PageUp e Left para prev', () => {
+      expect(mapPresenterKey('PageUp')).toBe('prev');
+      expect(mapPresenterKey('Left')).toBe('prev');
+    });
+
+    it('mapeia B e ponto (Period) para blackout', () => {
+      expect(mapPresenterKey('B')).toBe('blackout');
+      expect(mapPresenterKey('Period')).toBe('blackout');
+    });
+
+    it('retorna null para teclas fora da tabela', () => {
+      expect(mapPresenterKey('A')).toBeNull();
+      expect(mapPresenterKey('Enter')).toBeNull();
+      expect(mapPresenterKey('')).toBeNull();
+    });
+  });
+
+  describe('beacon UDP (A4)', () => {
+    it('faz round-trip de encode/decode', () => {
+      const raw = encodeBeacon({ serverId: 'hub-1', port: 47800 });
+      expect(decodeBeacon(raw)).toEqual({ serverId: 'hub-1', port: 47800 });
+    });
+
+    it('aceita Uint8Array/Buffer', () => {
+      const raw = encodeBeacon({ serverId: 'hub-1', port: 47801 });
+      expect(decodeBeacon(new TextEncoder().encode(raw))).toEqual({ serverId: 'hub-1', port: 47801 });
+    });
+
+    it('rejeita lixo, JSON de outro app e porta inválida', () => {
+      expect(decodeBeacon('não é json')).toBeNull();
+      expect(decodeBeacon('{"app":"outro","v":1,"serverId":"x","port":1}')).toBeNull();
+      expect(decodeBeacon('{"app":"slidehub","v":1,"serverId":"x","port":70000}')).toBeNull();
+    });
+
+    it('rejeita versão diferente do protocolo', () => {
+      const raw = JSON.stringify({ app: 'slidehub', v: PROTOCOL_VERSION + 1, serverId: 'x', port: 1234 });
+      expect(decodeBeacon(raw)).toBeNull();
+    });
+
+    it(`rejeita mensagens maiores que ${BEACON_MAX_BYTES} bytes`, () => {
+      const raw = JSON.stringify({
+        app: 'slidehub',
+        v: PROTOCOL_VERSION,
+        serverId: 'x'.repeat(BEACON_MAX_BYTES),
+        port: 1234
+      });
+      expect(decodeBeacon(raw)).toBeNull();
+    });
   });
 });

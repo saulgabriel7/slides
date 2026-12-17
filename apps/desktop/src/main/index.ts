@@ -1,6 +1,20 @@
+import { createHash } from 'node:crypto';
+import os from 'node:os';
 import path from 'node:path';
-import { PROTOCOL_VERSION } from '@slidehub/protocol';
+import { AppModeSchema, SlideKeySchema } from '@slidehub/protocol';
 import { app, BrowserWindow, ipcMain } from 'electron';
+import { z } from 'zod';
+import { IPC, type AppView, type ReceiverView, type ServerView } from '../shared/types';
+import { createKeyInjector } from './adapters/key-injector';
+import { createPermissionChecker } from './adapters/permissions';
+import { FileSettingsStore } from './adapters/settings-file';
+import { TrayController } from './adapters/tray';
+import { UdpDiscovery } from './adapters/udp-discovery';
+import { UiohookCapture } from './adapters/uiohook-capture';
+import { createWsConnection } from './adapters/ws-client';
+import { ModeController } from './core/mode-controller';
+import { startReceiverRuntime, type ReceiverRuntime } from './runtime/receiver-runtime';
+import { startServerRuntime, type ServerRuntime } from './runtime/server-runtime';
 
 export const WINDOW_SECURITY_PREFERENCES = {
   contextIsolation: true,
@@ -8,12 +22,89 @@ export const WINDOW_SECURITY_PREFERENCES = {
   sandbox: true
 } as const;
 
+const ChooseModePayload = z.object({ mode: AppModeSchema, remember: z.boolean() });
+const ArmedPayload = z.object({ armed: z.boolean() });
+const DebouncePayload = z.object({ ms: z.number().int().min(0).max(2000) });
+const ManualHostPayload = z.object({ host: z.string().max(128) });
+const StartMinimizedPayload = z.object({ value: z.boolean() });
+const TestKeyPayload = z.object({ key: SlideKeySchema });
+
+const realTimers = {
+  setTimeout: (fn: () => void, ms: number) => setTimeout(fn, ms),
+  clearTimeout: (h: unknown) => clearTimeout(h as NodeJS.Timeout)
+};
+
+function stableClientId(): string {
+  return createHash('sha256').update(`${os.hostname()}|${process.platform}|${os.userInfo().username}`).digest('hex').slice(0, 12);
+}
+
+let mainWindow: BrowserWindow | null = null;
+let serverRuntime: ServerRuntime | null = null;
+let receiverRuntime: ReceiverRuntime | null = null;
+let serverView: ServerView | null = null;
+let receiverView: ReceiverView | null = null;
+let modeController: ModeController | null = null;
+let trayController: TrayController | null = null;
+let quitting = false;
+
+const permissionChecker = createPermissionChecker();
+
+function buildAppView(): AppView {
+  const modeView = modeController!.getView();
+  return {
+    mode: modeView.mode,
+    settings: modeView.settings,
+    error: modeView.error,
+    server: modeView.mode === 'server' ? serverView : null,
+    receiver: modeView.mode === 'receiver' ? receiverView : null,
+    platform: process.platform,
+    version: app.getVersion()
+  };
+}
+
+function broadcastView(): void {
+  if (!modeController) return;
+  const view = buildAppView();
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send(IPC.state, view);
+  }
+  updateTrayStatus(view);
+}
+
+function updateTrayStatus(view: AppView): void {
+  if (!trayController) return;
+  if (view.mode === 'server' && view.server) {
+    const online = view.server.receivers.filter((r) => r.state === 'online').length;
+    trayController.setStatus(`Servidor · ${online} tela(s) · ${view.server.armed ? 'Armado' : 'Pausado'}`);
+  } else if (view.mode === 'receiver' && view.receiver) {
+    const label =
+      view.receiver.state === 'online'
+        ? `Receptor online (${view.receiver.server ?? ''})`
+        : view.receiver.state === 'connecting'
+          ? 'Receptor conectando...'
+          : view.receiver.state === 'incompatible'
+            ? 'Protocolo incompatível'
+            : 'Receptor procurando Servidor...';
+    trayController.setStatus(label);
+  } else {
+    trayController.setStatus('Escolha o modo');
+  }
+}
+
+function showMainWindow(): void {
+  if (!mainWindow || mainWindow.isDestroyed()) {
+    mainWindow = createMainWindow();
+  }
+  mainWindow.show();
+  mainWindow.focus();
+}
+
 function createMainWindow(): BrowserWindow {
-  const mainWindow = new BrowserWindow({
-    width: 960,
-    height: 640,
+  const win = new BrowserWindow({
+    width: 980,
+    height: 680,
     minWidth: 760,
-    minHeight: 520,
+    minHeight: 540,
     show: false,
     backgroundColor: '#09090b',
     webPreferences: {
@@ -22,43 +113,195 @@ function createMainWindow(): BrowserWindow {
     }
   });
 
-  mainWindow.once('ready-to-show', () => {
-    mainWindow.show();
+  win.on('close', (event) => {
+    if (!quitting && modeController?.getView().mode === 'receiver') {
+      event.preventDefault();
+      win.hide();
+    }
   });
 
   const devUrl = process.env.VITE_DEV_SERVER_URL;
   if (devUrl) {
-    void mainWindow.loadURL(devUrl);
+    void win.loadURL(devUrl);
   } else {
-    void mainWindow.loadFile(path.join(__dirname, '../../dist/index.html'));
+    void win.loadFile(path.join(__dirname, '../../dist/index.html'));
   }
 
-  return mainWindow;
+  return win;
 }
 
-function registerBaseIpc(): void {
-  ipcMain.handle('slidehub:get-app-info', () => ({
-    appId: 'com.saulgabriel.slidehub',
-    version: app.getVersion(),
-    protocolVersion: PROTOCOL_VERSION,
-    platform: process.platform
-  }));
+function registerIpc(): void {
+  ipcMain.handle(IPC.getState, () => buildAppView());
+
+  ipcMain.handle(IPC.chooseMode, async (_e, raw: unknown) => {
+    const { mode, remember } = ChooseModePayload.parse(raw);
+    await modeController!.chooseMode(mode, remember);
+    broadcastView();
+    return buildAppView();
+  });
+
+  ipcMain.handle(IPC.switchMode, async () => {
+    await modeController!.switchMode();
+    broadcastView();
+    return buildAppView();
+  });
+
+  ipcMain.handle(IPC.setArmed, (_e, raw: unknown) => {
+    const { armed } = ArmedPayload.parse(raw);
+    serverRuntime?.setArmed(armed);
+  });
+
+  ipcMain.handle(IPC.setDebounce, async (_e, raw: unknown) => {
+    const { ms } = DebouncePayload.parse(raw);
+    await modeController!.updateSettings({ debounceMs: ms });
+    serverRuntime?.setDebounce(ms);
+    broadcastView();
+  });
+
+  ipcMain.handle(IPC.setManualHost, async (_e, raw: unknown) => {
+    const { host } = ManualHostPayload.parse(raw);
+    await modeController!.updateSettings({ manualHost: host });
+    receiverRuntime?.setManualHost(host);
+    broadcastView();
+  });
+
+  ipcMain.handle(IPC.setStartMinimized, async (_e, raw: unknown) => {
+    const { value } = StartMinimizedPayload.parse(raw);
+    await modeController!.updateSettings({ startMinimized: value });
+    broadcastView();
+  });
+
+  ipcMain.handle(IPC.testKey, async (_e, raw: unknown) => {
+    const { key } = TestKeyPayload.parse(raw);
+    if (!receiverRuntime) return { ok: false, error: 'Receptor não está ativo.' };
+    try {
+      await receiverRuntime.testKey(key);
+      return { ok: true, error: null };
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : String(err) };
+    }
+  });
+
+  ipcMain.handle(IPC.hideToTray, () => {
+    trayController?.ensure();
+    mainWindow?.hide();
+  });
+
+  ipcMain.handle(IPC.openPermissionSettings, () => {
+    permissionChecker.openSettings();
+  });
+
+  ipcMain.handle(IPC.recheckPermission, async () => {
+    await serverRuntime?.recheckPermission();
+    receiverRuntime?.recheckPermission();
+    broadcastView();
+  });
+}
+
+async function bootstrap(): Promise<void> {
+  const settingsPath = path.join(app.getPath('userData'), 'settings.json');
+  const distDir = path.join(__dirname, '../../dist');
+  const store = new FileSettingsStore(settingsPath, os.hostname());
+
+  trayController = new TrayController({
+    showWindow: () => showMainWindow(),
+    switchMode: () => {
+      void modeController?.switchMode().then(() => {
+        broadcastView();
+        showMainWindow();
+      });
+    },
+    quit: () => {
+      quitting = true;
+      app.quit();
+    }
+  });
+  trayController.ensure();
+
+  modeController = new ModeController({
+    store,
+    startServer: async (settings) => {
+      const runtime = await startServerRuntime({
+        settings,
+        distDir,
+        discovery: new UdpDiscovery(),
+        capture: new UiohookCapture(),
+        permission: permissionChecker,
+        platform: process.platform,
+        onView: (v) => {
+          serverView = v;
+          broadcastView();
+        }
+      });
+      serverRuntime = runtime;
+      serverView = runtime.getView();
+      return {
+        async stop() {
+          serverRuntime = null;
+          serverView = null;
+          await runtime.stop();
+        }
+      };
+    },
+    startReceiver: async (settings) => {
+      const injector = createKeyInjector({
+        platform: process.platform,
+        isTrusted: () => permissionChecker.check(false).granted
+      });
+      const runtime = await startReceiverRuntime({
+        settings,
+        platform: process.platform,
+        discovery: new UdpDiscovery(),
+        injector,
+        permission: permissionChecker,
+        connect: createWsConnection,
+        timers: realTimers,
+        clientId: stableClientId(),
+        onView: (v) => {
+          receiverView = v;
+          broadcastView();
+        }
+      });
+      receiverRuntime = runtime;
+      receiverView = runtime.getView();
+      return {
+        async stop() {
+          receiverRuntime = null;
+          receiverView = null;
+          await runtime.stop();
+        }
+      };
+    }
+  });
+
+  registerIpc();
+  const initial = await modeController.init();
+  mainWindow = createMainWindow();
+
+  const startHidden = initial.mode === 'receiver' && initial.settings.startMinimized;
+  mainWindow.once('ready-to-show', () => {
+    if (!startHidden) mainWindow?.show();
+    broadcastView();
+  });
 }
 
 if (typeof app?.whenReady === 'function') {
-  void app.whenReady().then(() => {
-    registerBaseIpc();
-    createMainWindow();
+  void app.whenReady().then(async () => {
+    await bootstrap();
 
     app.on('activate', () => {
-      if (BrowserWindow.getAllWindows().length === 0) {
-        createMainWindow();
-      }
+      showMainWindow();
     });
   });
 
+  app.on('before-quit', () => {
+    quitting = true;
+    trayController?.destroy();
+    void modeController?.shutdown();
+  });
+
   app.on('window-all-closed', () => {
-    if (process.platform !== 'darwin') {
+    if (process.platform !== 'darwin' && quitting) {
       app.quit();
     }
   });

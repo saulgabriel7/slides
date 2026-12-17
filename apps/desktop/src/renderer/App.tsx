@@ -1,21 +1,104 @@
-import { PROTOCOL_VERSION } from '@slidehub/protocol';
-import { cn } from './lib/utils';
+import type { AppMode } from '@slidehub/protocol';
+import { useEffect, useState } from 'react';
+import type { AppView } from '../shared/types';
+import { Header } from './components/Header';
+import { ModePicker } from './components/ModePicker';
+import { ReceiverPanel } from './components/ReceiverPanel';
+import { ServerPanel } from './components/ServerPanel';
 
 export function App() {
+  const [view, setView] = useState<AppView | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    const bridge = window.slidehub;
+    if (!bridge) return;
+    let active = true;
+    void bridge.getState().then((initial) => {
+      if (active) setView(initial);
+    });
+    const unsubscribe = bridge.onState((next) => {
+      if (active) setView(next);
+    });
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, []);
+
+  if (!window.slidehub) {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-zinc-950 p-6 text-sm text-zinc-400">
+        Abra o SlideHub pelo aplicativo desktop Electron.
+      </main>
+    );
+  }
+
+  if (!view) {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-zinc-950 p-6 text-sm text-zinc-400">
+        Carregando SlideHub...
+      </main>
+    );
+  }
+
+  const bridge = window.slidehub;
+
+  const handleChoose = async (mode: AppMode, remember: boolean) => {
+    setBusy(true);
+    try {
+      const next = await bridge.chooseMode(mode, remember);
+      setView(next);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSwitchMode = async () => {
+    setBusy(true);
+    try {
+      const next = await bridge.switchMode();
+      setView(next);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center bg-zinc-950 p-6 text-zinc-100">
-      <div className={cn('w-full max-w-xl rounded-2xl border border-zinc-800 bg-zinc-900/60 p-8')}>
-        <p className="text-xs font-medium tracking-widest text-zinc-400 uppercase">
-          SlideHub · Protocolo v{PROTOCOL_VERSION}
-        </p>
-        <h1 className="mt-2 text-2xl font-semibold tracking-tight">
-          Qual modo será usado neste computador?
-        </h1>
-        <p className="mt-2 text-sm text-zinc-400">
-          Fundação técnica pronta. Escolha entre Servidor (Central) ou Receptor (Tela) nas próximas
-          fases de implementação.
-        </p>
-      </div>
+    <main className="flex min-h-screen flex-col bg-zinc-950 text-zinc-100">
+      <Header mode={view.mode} version={view.version} onSwitchMode={() => void handleSwitchMode()} />
+
+      {view.mode === null && (
+        <ModePicker
+          defaultRemember={view.settings.remember}
+          error={view.error}
+          busy={busy}
+          onChoose={(mode, remember) => void handleChoose(mode, remember)}
+        />
+      )}
+
+      {view.mode === 'server' && view.server && (
+        <ServerPanel
+          server={view.server}
+          onSetArmed={(armed) => void bridge.setArmed(armed)}
+          onSetDebounce={(ms) => void bridge.setDebounce(ms)}
+          onOpenSettings={() => void bridge.openPermissionSettings()}
+          onRecheckPermission={() => void bridge.recheckPermission()}
+        />
+      )}
+
+      {view.mode === 'receiver' && view.receiver && (
+        <ReceiverPanel
+          receiver={view.receiver}
+          startMinimized={view.settings.startMinimized}
+          onSetManualHost={(host) => void bridge.setManualHost(host)}
+          onSetStartMinimized={(value) => void bridge.setStartMinimized(value)}
+          onTestKey={(key) => bridge.testKey(key)}
+          onHideToTray={() => void bridge.hideToTray()}
+          onOpenSettings={() => void bridge.openPermissionSettings()}
+          onRecheckPermission={() => void bridge.recheckPermission()}
+        />
+      )}
     </main>
   );
 }

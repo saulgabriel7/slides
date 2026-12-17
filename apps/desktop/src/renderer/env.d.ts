@@ -1,11 +1,4 @@
-export interface SlideHubBridge {
-  getAppInfo: () => Promise<{
-    appId: string;
-    version: string;
-    protocolVersion: number;
-    platform: string;
-  }>;
-}
+import type { SlideHubBridge } from '../shared/types';
 
 declare global {
   interface Window {

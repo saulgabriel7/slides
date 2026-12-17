@@ -2,7 +2,7 @@
 
 - **Projeto:** SlideHub (`com.saulgabriel.slidehub`)
 - **Mantenedor:** `saulgabriel`
-- **Status:** Fundação técnica aprovada
+- **Status:** Núcleo funcional implementado (Pilar 3)
 
 ## 1. Visão Arquitetural
 
