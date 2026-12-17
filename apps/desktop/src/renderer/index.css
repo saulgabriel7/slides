@@ -1,1 +1,30 @@
+@import "@fontsource/bowlby-one/400.css";
+@import "@fontsource/plus-jakarta-sans/500.css";
+@import "@fontsource/plus-jakarta-sans/700.css";
 @import "tailwindcss";
+
+@theme {
+  --color-carbon: #000000;
+  --color-paper-white: #ffffff;
+  --color-sky-wash: #dceeff;
+  --color-concrete-gray: #cccccc;
+  --color-soft-mist: #e9e9e9;
+  --color-electric-blue: #4da2ff;
+  --color-mint-pop: #55db9c;
+  --color-lavender: #e9ccff;
+  --color-sunburst: #ffd731;
+  --color-ember: #fb4903;
+  --color-voltage-violet: #5c4ade;
+
+  --font-display: "Bowlby One", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+@layer base {
+  body {
+    font-family: var(--font-sans);
+    letter-spacing: -0.01em;
+    background-color: var(--color-sky-wash);
+    color: var(--color-carbon);
+  }
+}

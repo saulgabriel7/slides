@@ -28,7 +28,7 @@ export function App() {
 
   if (!window.slidehub) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-zinc-950 p-6 text-sm text-zinc-400">
+      <main className="flex min-h-screen items-center justify-center bg-[#dceeff] p-6 text-sm font-medium text-black">
         Abra o SlideHub pelo aplicativo desktop Electron.
       </main>
     );
@@ -36,7 +36,7 @@ export function App() {
 
   if (!view) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-zinc-950 p-6 text-sm text-zinc-400">
+      <main className="flex min-h-screen items-center justify-center bg-[#dceeff] p-6 text-sm font-medium text-black">
         Carregando SlideHub...
       </main>
     );
@@ -64,9 +64,24 @@ export function App() {
     }
   };
 
+  const onlineReceivers = view.server
+    ? view.server.receivers.filter((r) => r.state === 'online').length
+    : 0;
+
   return (
-    <main className="flex min-h-screen flex-col bg-zinc-950 text-zinc-100">
-      <Header mode={view.mode} version={view.version} onSwitchMode={() => void handleSwitchMode()} />
+    <main
+      className={
+        view.mode === 'receiver'
+          ? 'flex min-h-screen flex-col bg-zinc-950 text-zinc-100'
+          : 'flex min-h-screen flex-col bg-[#dceeff] text-black'
+      }
+    >
+      <Header
+        mode={view.mode}
+        onlineReceivers={onlineReceivers}
+        totalReceivers={view.server?.receivers.length ?? 0}
+        onSwitchMode={() => void handleSwitchMode()}
+      />
 
       {view.mode === null && (
         <ModePicker
@@ -82,6 +97,7 @@ export function App() {
           server={view.server}
           onSetArmed={(armed) => void bridge.setArmed(armed)}
           onSetDebounce={(ms) => void bridge.setDebounce(ms)}
+          onSendCommand={(command) => void bridge.sendCommand(command)}
           onOpenSettings={() => void bridge.openPermissionSettings()}
           onRecheckPermission={() => void bridge.recheckPermission()}
         />

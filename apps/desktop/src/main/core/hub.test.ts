@@ -188,14 +188,15 @@ describe('Hub — latência e saúde (B4, B5)', () => {
     expect(hub.getReceivers()[0]?.latencyMs).toBeNull();
   });
 
-  it('receptor sem pong por 3 ciclos é derrubado e listado como offline', () => {
+  it('receptor sem pong por 3 ciclos é derrubado e listado como offline preservando platform', () => {
     const { hub } = setup();
     const r = new FakeTransport('s1');
     helloReceiver(hub, r, 'tela-1', 'Tela Esquerda');
+    expect(hub.getReceivers()[0]?.platform).toBe('win32');
     for (let i = 0; i < 4; i++) hub.tick();
     expect(r.closed).toBe(true);
     expect(hub.getReceivers()).toEqual([
-      { id: 'tela-1', name: 'Tela Esquerda', latencyMs: null, state: 'offline' }
+      { id: 'tela-1', name: 'Tela Esquerda', platform: 'win32', latencyMs: null, state: 'offline' }
     ]);
   });
 

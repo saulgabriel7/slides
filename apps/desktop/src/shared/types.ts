@@ -58,6 +58,7 @@ export interface SlideHubBridge {
   switchMode(): Promise<AppView>;
   setArmed(armed: boolean): Promise<void>;
   setDebounce(ms: number): Promise<void>;
+  sendCommand(command: SlideCommand): Promise<void>;
   setManualHost(host: string): Promise<void>;
   setStartMinimized(value: boolean): Promise<void>;
   testKey(key: SlideKey): Promise<{ ok: boolean; error: string | null }>;
@@ -73,6 +74,7 @@ export const IPC = {
   switchMode: 'slidehub:switch-mode',
   setArmed: 'slidehub:set-armed',
   setDebounce: 'slidehub:set-debounce',
+  sendCommand: 'slidehub:send-command',
   setManualHost: 'slidehub:set-manual-host',
   setStartMinimized: 'slidehub:set-start-minimized',
   testKey: 'slidehub:test-key',

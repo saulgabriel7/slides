@@ -4,6 +4,7 @@ import {
   type ClientMessage,
   type ClientRole,
   type CommandSource,
+  type Platform,
   type ReceiverInfo,
   type ServerMessage,
   type SlideCommand
@@ -18,6 +19,7 @@ interface ClientState {
   role: ClientRole | null;
   clientId: string | null;
   name: string;
+  platform: Platform | undefined;
   samples: number[];
   awaitingPong: boolean;
   missed: number;
@@ -48,7 +50,7 @@ function median(values: number[]): number | null {
  */
 export class Hub {
   private readonly clients = new Map<string, ClientState>();
-  private readonly offline = new Map<string, string>();
+  private readonly offline = new Map<string, { name: string; platform: Platform | undefined }>();
   private readonly listeners: Array<() => void> = [];
   private seq = 0;
   private presenter = { armed: false, lastKey: null as string | null };
@@ -68,6 +70,7 @@ export class Hub {
       role: null,
       clientId: null,
       name: '',
+      platform: undefined,
       samples: [],
       awaitingPong: false,
       missed: 0
@@ -98,7 +101,7 @@ export class Hub {
     if (!client) return;
     this.clients.delete(transportId);
     if (client.role === 'receiver' && client.clientId) {
-      this.offline.set(client.clientId, client.name);
+      this.offline.set(client.clientId, { name: client.name, platform: client.platform });
     }
     this.afterChange();
   }
@@ -153,13 +156,15 @@ export class Hub {
       online.push({
         id: client.clientId,
         name: client.name,
+        platform: client.platform,
         latencyMs: median(client.samples),
         state: 'online'
       });
     }
-    const off: ReceiverInfo[] = [...this.offline].map(([id, name]) => ({
+    const off: ReceiverInfo[] = [...this.offline].map(([id, info]) => ({
       id,
-      name,
+      name: info.name,
+      platform: info.platform,
       latencyMs: null,
       state: 'offline' as const
     }));
@@ -214,13 +219,16 @@ export class Hub {
     client.role = msg.role;
     client.clientId = msg.clientId;
     client.name = msg.name;
+    client.platform = msg.platform;
     this.send(client, { type: 'welcome', protocolVersion: PROTOCOL_VERSION, serverId: this.opts.serverId });
     this.afterChange();
   }
 
   private drop(client: ClientState): void {
     this.clients.delete(client.transport.id);
-    if (client.role === 'receiver' && client.clientId) this.offline.set(client.clientId, client.name);
+    if (client.role === 'receiver' && client.clientId) {
+      this.offline.set(client.clientId, { name: client.name, platform: client.platform });
+    }
     try {
       client.transport.close();
     } catch {

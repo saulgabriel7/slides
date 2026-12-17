@@ -8,6 +8,7 @@ const slidehubApi: SlideHubBridge = {
   switchMode: () => ipcRenderer.invoke('slidehub:switch-mode'),
   setArmed: (armed) => ipcRenderer.invoke('slidehub:set-armed', { armed }),
   setDebounce: (ms) => ipcRenderer.invoke('slidehub:set-debounce', { ms }),
+  sendCommand: (command) => ipcRenderer.invoke('slidehub:send-command', { command }),
   setManualHost: (host) => ipcRenderer.invoke('slidehub:set-manual-host', { host }),
   setStartMinimized: (value) => ipcRenderer.invoke('slidehub:set-start-minimized', { value }),
   testKey: (key) => ipcRenderer.invoke('slidehub:test-key', { key }),

@@ -69,11 +69,11 @@ describe('@slidehub/protocol', () => {
   });
 
   describe('status (A2)', () => {
-    it('valida status com receptores, armado e última tecla', () => {
+    it('valida status com receptores (incluindo platform opcional), armado e última tecla', () => {
       const result = parseServerMessage({
         type: 'status',
         receivers: [
-          { id: 'r1', name: 'Tela 1', latencyMs: 3, state: 'online' },
+          { id: 'r1', name: 'Tela 1', platform: 'win32', latencyMs: 3, state: 'online' },
           { id: 'r2', name: 'Tela 2', latencyMs: null, state: 'offline' }
         ],
         armed: true,

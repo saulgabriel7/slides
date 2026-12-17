@@ -172,6 +172,11 @@ describe('E2E em processo: Servidor + 3 Receptores + mobile (H4)', () => {
     // latência real medida pelo ping/pong
     await waitFor(() => getView().receivers.every((r) => r.latencyMs !== null), 'latência medida', 5000);
     console.log(`[evidência] latências (ms): ${getView().receivers.map((r) => `${r.name}=${r.latencyMs}`).join(', ')}`);
+
+    // controle rápido pelo desktop (sendCommand) dispara nas 3 telas
+    server!.sendCommand('next');
+    await waitFor(() => injectors.every((i) => i.pressed.length === 4), 'sendCommand desktop em 3 telas');
+    expect(injectors[0]!.keys()).toEqual(['Right', 'Left', 'B', 'Right']);
   });
 
   it('Pausado: ponto (.) e PageDown não disparam nada', { timeout: 15_000 }, async () => {

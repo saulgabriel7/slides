@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
-import { AppModeSchema, SlideKeySchema } from '@slidehub/protocol';
+import { AppModeSchema, SlideCommandSchema, SlideKeySchema } from '@slidehub/protocol';
 import { app, BrowserWindow, ipcMain } from 'electron';
 import { z } from 'zod';
 import { IPC, type AppView, type ReceiverView, type ServerView } from '../shared/types';
@@ -25,6 +25,7 @@ export const WINDOW_SECURITY_PREFERENCES = {
 const ChooseModePayload = z.object({ mode: AppModeSchema, remember: z.boolean() });
 const ArmedPayload = z.object({ armed: z.boolean() });
 const DebouncePayload = z.object({ ms: z.number().int().min(0).max(2000) });
+const SendCommandPayload = z.object({ command: SlideCommandSchema });
 const ManualHostPayload = z.object({ host: z.string().max(128) });
 const StartMinimizedPayload = z.object({ value: z.boolean() });
 const TestKeyPayload = z.object({ key: SlideKeySchema });
@@ -156,6 +157,11 @@ function registerIpc(): void {
     await modeController!.updateSettings({ debounceMs: ms });
     serverRuntime?.setDebounce(ms);
     broadcastView();
+  });
+
+  ipcMain.handle(IPC.sendCommand, (_e, raw: unknown) => {
+    const { command } = SendCommandPayload.parse(raw);
+    serverRuntime?.sendCommand(command);
   });
 
   ipcMain.handle(IPC.setManualHost, async (_e, raw: unknown) => {

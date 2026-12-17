@@ -32,6 +32,7 @@ export const COMMAND_TO_KEY: Readonly<Record<SlideCommand, SlideKey>> = {
 export const ReceiverInfoSchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1).max(64),
+  platform: PlatformSchema.optional(),
   latencyMs: z.number().nonnegative().nullable(),
   state: z.enum(['online', 'offline'])
 });

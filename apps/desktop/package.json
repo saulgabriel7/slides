@@ -15,7 +15,10 @@
     "build": "npm run build:renderer && npm run build:main"
   },
   "dependencies": {
+    "@fontsource/bowlby-one": "^5.3.1",
+    "@fontsource/plus-jakarta-sans": "^5.3.1",
     "@radix-ui/react-slot": "^1.1.2",
+    "@radix-ui/react-switch": "^1.4.5",
     "@slidehub/protocol": "0.1.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",

@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import os from 'node:os';
+import type { SlideCommand } from '@slidehub/protocol';
 import { Hub } from '../core/hub';
 import type { ModeRuntime } from '../core/mode-controller';
 import { PresenterService } from '../core/presenter-service';
@@ -27,6 +28,7 @@ export interface ServerRuntime extends ModeRuntime {
   getView(): ServerView;
   setArmed(armed: boolean): void;
   setDebounce(ms: number): void;
+  sendCommand(command: SlideCommand): void;
   recheckPermission(): Promise<void>;
 }
 
@@ -100,6 +102,9 @@ export async function startServerRuntime(deps: ServerRuntimeDeps): Promise<Serve
         debounceMs = ms;
         presenter.setDebounce(ms);
         emit();
+      },
+      sendCommand: (command) => {
+        hub.broadcastCommand(command, 'desktop');
       },
       async recheckPermission() {
         permission = deps.permission.check(false);

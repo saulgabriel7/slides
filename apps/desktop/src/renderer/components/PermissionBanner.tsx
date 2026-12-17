@@ -1,4 +1,6 @@
+import { ShieldAlert } from 'lucide-react';
 import type { PermissionInfo } from '../../shared/types';
+import { Button } from './ui/Button';
 
 interface PermissionBannerProps {
   permission: PermissionInfo;
@@ -10,24 +12,24 @@ export function PermissionBanner({ permission, onOpenSettings, onRecheck }: Perm
   if (permission.granted || !permission.guidance) return null;
 
   return (
-    <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 text-sm text-amber-100">
-      <p className="font-semibold text-amber-200">Permissão necessária no macOS</p>
-      <p className="mt-1 text-xs leading-relaxed text-amber-100/90">{permission.guidance}</p>
-      <div className="mt-3 flex gap-2">
-        <button
-          type="button"
-          onClick={onOpenSettings}
-          className="rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-semibold text-zinc-950 transition hover:bg-amber-400"
-        >
-          Abrir Ajustes do Sistema
-        </button>
-        <button
-          type="button"
-          onClick={onRecheck}
-          className="rounded-lg border border-amber-400/40 px-3 py-1.5 text-xs font-medium text-amber-100 transition hover:bg-amber-500/20"
-        >
+    <div className="flex flex-col gap-3 rounded-[20px] border border-black bg-[#ffd731] p-4 text-black sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex items-start gap-3">
+        <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-black bg-white">
+          <ShieldAlert className="h-4 w-4 text-black" />
+        </span>
+        <div>
+          <p className="text-sm font-bold">Permissão necessária no macOS</p>
+          <p className="mt-0.5 text-xs font-medium leading-relaxed text-black/85">{permission.guidance}</p>
+        </div>
+      </div>
+
+      <div className="flex shrink-0 flex-wrap gap-2">
+        <Button variant="primary" size="sm" onClick={onOpenSettings}>
+          Abrir Ajustes
+        </Button>
+        <Button variant="secondary" size="sm" onClick={onRecheck}>
           Verificar novamente
-        </button>
+        </Button>
       </div>
     </div>
   );
