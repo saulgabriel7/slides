@@ -72,6 +72,7 @@ export function App() {
     <main className="flex min-h-screen flex-col bg-[#f5f5f5] text-[#0a0a0a]">
       <Header
         mode={view.mode}
+        serverState={view.server?.serverState ?? null}
         onlineReceivers={onlineReceivers}
         totalReceivers={view.server?.receivers.length ?? 0}
         onSwitchMode={() => void handleSwitchMode()}

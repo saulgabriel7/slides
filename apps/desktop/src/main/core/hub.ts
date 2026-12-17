@@ -9,6 +9,7 @@ import {
   type ServerMessage,
   type SlideCommand
 } from '@slidehub/protocol';
+import type { DispatchSource, LastDispatch } from '../../shared/types';
 import type { Clock, Transport } from '../ports';
 
 const MAX_LATENCY_SAMPLES = 5;
@@ -54,6 +55,7 @@ export class Hub {
   private readonly listeners: Array<() => void> = [];
   private seq = 0;
   private presenter = { armed: false, lastKey: null as string | null };
+  private lastDispatch: LastDispatch | null = null;
   private readonly maxMissed: number;
 
   constructor(private readonly opts: HubOptions) {
@@ -106,10 +108,10 @@ export class Hub {
     this.afterChange();
   }
 
-  broadcastCommand(command: SlideCommand, _source: CommandSource): BroadcastResult {
-    void _source;
+  broadcastCommand(command: SlideCommand, source: CommandSource): BroadcastResult {
     const seq = ++this.seq;
-    const payload = this.encode({ type: 'command', command, seq, issuedAt: this.opts.clock.now() });
+    const issuedAt = this.opts.clock.now();
+    const payload = this.encode({ type: 'command', command, seq, issuedAt });
     let delivered = 0;
     for (const client of this.clients.values()) {
       if (client.role !== 'receiver') continue;
@@ -120,7 +122,22 @@ export class Hub {
         // socket quebrado: o evento 'close' do transporte fará a limpeza.
       }
     }
+    const dispatchSource: DispatchSource = source === 'usb' ? 'presenter' : source;
+    this.lastDispatch = { command, source: dispatchSource, at: issuedAt, deliveredCount: delivered, seq };
+    this.notify();
     return { seq, delivered };
+  }
+
+  getMobileCount(): number {
+    let count = 0;
+    for (const client of this.clients.values()) {
+      if (client.role === 'mobile') count++;
+    }
+    return count;
+  }
+
+  getLastDispatch(): LastDispatch | null {
+    return this.lastDispatch;
   }
 
   /** Chamado periodicamente (2 s) pelo adaptador: ping, detecção de queda e status. */
@@ -244,7 +261,7 @@ export class Hub {
       lastKey: this.presenter.lastKey
     });
     for (const client of this.clients.values()) {
-      if (client.role !== 'mobile') continue;
+      if (client.role !== 'mobile' && client.role !== 'receiver') continue;
       try {
         client.transport.send(status);
       } catch {

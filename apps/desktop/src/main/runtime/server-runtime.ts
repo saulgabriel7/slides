@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import os from 'node:os';
 import type { SlideCommand } from '@slidehub/protocol';
-import type { PermissionInfo, ServerView, UsbDevice } from '../../shared/types';
+import type { PermissionInfo, ServerState, ServerView, UsbDevice } from '../../shared/types';
 import { pickLanAddress, type InterfaceMap } from '../adapters/network';
 import { renderQrSvg } from '../adapters/qr';
 import { SlideHubServer } from '../adapters/ws-server';
@@ -56,17 +56,27 @@ export async function startServerRuntime(deps: ServerRuntimeDeps): Promise<Serve
   let captureError: string | null = null;
   let captureStarted = false;
   let permission: PermissionInfo = { granted: true, guidance: null };
+  let udpDiscoveryActive = false;
+  let serverError: string | null = null;
   let stopped = false;
 
   const { port } = await server.start();
+  const startedAt = clock.now();
   try {
     const ip = pickLanAddress((deps.interfaces ?? os.networkInterfaces)());
+    const serverState: ServerState = ip ? 'running' : 'no-network';
     const url = `http://${ip ?? '127.0.0.1'}:${port}/mobile.html?t=${token}`;
     const qrSvg = await renderQrSvg(url);
 
     const getView = (): ServerView => {
       const state = presenter.getState();
       return {
+        serverState: serverError ? 'error' : serverState,
+        serverError,
+        startedAt,
+        udpDiscoveryActive,
+        mobileClients: hub.getMobileCount(),
+        lastDispatch: hub.getLastDispatch(),
         port,
         ip,
         url,
@@ -102,7 +112,14 @@ export async function startServerRuntime(deps: ServerRuntimeDeps): Promise<Serve
 
     permission = deps.permission.check(true);
     if (permission.granted) await startCapture();
-    await deps.discovery.advertise(port, serverId);
+    try {
+      await deps.discovery.advertise(port, serverId);
+      udpDiscoveryActive = true;
+    } catch (e) {
+      udpDiscoveryActive = false;
+      serverError = null;
+      void e;
+    }
     if (deps.usbMonitor) {
       await deps.usbMonitor.start((devices) => {
         usbDevices = devices;

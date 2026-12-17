@@ -334,6 +334,19 @@ describe('ReceiverController — comandos (C3, C4)', () => {
     await flush();
     expect(controller.getSnapshot().lastCommand?.command).toBe('blackout');
   });
+
+  it('atualiza latencyMs real a partir da mensagem status do Servidor', async () => {
+    const { controller, last, goOnline } = setup();
+    await goOnline();
+    expect(controller.getSnapshot().latencyMs).toBeNull();
+    last()?.receive({
+      type: 'status',
+      armed: false,
+      lastKey: null,
+      receivers: [{ id: 'tela-1', name: 'Tela Esquerda', latencyMs: 4, state: 'online' }]
+    });
+    expect(controller.getSnapshot().latencyMs).toBe(4);
+  });
 });
 
 describe('ReceiverController — versão incompatível (C5)', () => {

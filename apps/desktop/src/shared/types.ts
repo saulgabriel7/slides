@@ -34,7 +34,25 @@ export interface PermissionInfo {
   guidance: string | null;
 }
 
+export type ServerState = 'running' | 'no-network' | 'error';
+
+export type DispatchSource = 'presenter' | 'mobile' | 'desktop';
+
+export interface LastDispatch {
+  command: SlideCommand;
+  source: DispatchSource;
+  at: number;
+  deliveredCount: number;
+  seq: number;
+}
+
 export interface ServerView {
+  serverState: ServerState;
+  serverError: string | null;
+  startedAt: number | null;
+  udpDiscoveryActive: boolean;
+  mobileClients: number;
+  lastDispatch: LastDispatch | null;
   port: number;
   /** IPv4 da LAN usado no QR Code; null se nenhuma rede foi detectada. */
   ip: string | null;
@@ -57,6 +75,7 @@ export interface ServerView {
 export interface ReceiverView {
   state: 'searching' | 'connecting' | 'online' | 'incompatible';
   server: string | null;
+  latencyMs: number | null;
   detail: string | null;
   lastCommand: { command: SlideCommand; at: number } | null;
   name: string;

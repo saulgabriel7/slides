@@ -177,6 +177,14 @@ describe('E2E em processo: Servidor + 3 Receptores + mobile (H4)', () => {
     server!.sendCommand('next');
     await waitFor(() => injectors.every((i) => i.pressed.length === 4), 'sendCommand desktop em 3 telas');
     expect(injectors[0]!.keys()).toEqual(['Right', 'Left', 'B', 'Right']);
+    expect(getView().serverState).toBe('running');
+    expect(getView().udpDiscoveryActive).toBe(true);
+    expect(getView().startedAt).toBeGreaterThan(0);
+    expect(getView().lastDispatch).toMatchObject({
+      command: 'next',
+      source: 'desktop',
+      deliveredCount: 3
+    });
   });
 
   it('Pausado: ponto (.) e PageDown não disparam nada', { timeout: 15_000 }, async () => {
@@ -215,10 +223,11 @@ describe('E2E em processo: Servidor + 3 Receptores + mobile (H4)', () => {
     await closed;
 
     const good = await open(token);
-    await wait(100);
+    await waitFor(() => getView().mobileClients === 1, 'mobile conectado refletido em mobileClients');
     good.send(JSON.stringify({ type: 'command', command: 'blackout', source: 'mobile', seq: 1, sentAt: Date.now() }));
     await waitFor(() => injectors.every((i) => i.pressed.length === 1), 'blackout em 3 telas via mobile');
     expect(injectors.map((i) => i.keys()[0])).toEqual(['B', 'B', 'B']);
+    expect(getView().lastDispatch).toMatchObject({ command: 'blackout', source: 'mobile', deliveredCount: 3 });
   });
 
   it('Servidor reinicia na mesma porta → Receptores reconectam sozinhos', { timeout: 30_000 }, async () => {

@@ -14,6 +14,7 @@ export interface ReceiverSnapshot {
   state: ReceiverState;
   /** `host:porta` do Servidor atual/último, se houver. */
   server: string | null;
+  latencyMs: number | null;
   detail: string | null;
   lastCommand: { command: SlideCommand; at: number } | null;
 }
@@ -43,6 +44,7 @@ const MANUAL_AFTER_ATTEMPTS = 3;
 export class ReceiverController {
   private state: ReceiverState = 'searching';
   private server: string | null = null;
+  private latencyMs: number | null = null;
   private incompatibleDetail: string | null = null;
   private injectError: string | null = null;
   private lastCommand: ReceiverSnapshot['lastCommand'] = null;
@@ -70,6 +72,7 @@ export class ReceiverController {
     return {
       state: this.state,
       server: this.server,
+      latencyMs: this.latencyMs,
       detail: this.incompatibleDetail ?? this.injectError,
       lastCommand: this.lastCommand
     };
@@ -169,6 +172,14 @@ export class ReceiverController {
         this.inject(msg.command);
         this.emit();
         break;
+      case 'status': {
+        const self = msg.receivers.find((r) => r.id === this.opts.clientId);
+        if (self && self.latencyMs !== this.latencyMs) {
+          this.latencyMs = self.latencyMs;
+          this.emit();
+        }
+        break;
+      }
       default:
         break;
     }
@@ -219,6 +230,7 @@ export class ReceiverController {
   private onClose(): void {
     this.clearWatchdog();
     this.conn = null;
+    this.latencyMs = null;
     if (this.stopped || this.state === 'incompatible') return;
     this.state = 'searching';
     this.emit();

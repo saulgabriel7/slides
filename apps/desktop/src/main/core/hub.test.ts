@@ -243,4 +243,41 @@ describe('Hub — status', () => {
     hub.setPresenterState({ armed: true, lastKey: null });
     expect(calls).toBeGreaterThanOrEqual(2);
   });
+
+  it('rastreia mobileClients autenticados e lastDispatch em cada broadcast real', () => {
+    const { hub, clock } = setup();
+    expect(hub.getMobileCount()).toBe(0);
+    expect(hub.getLastDispatch()).toBeNull();
+
+    const r1 = new FakeTransport('s1');
+    const r2 = new FakeTransport('s2');
+    const m1 = new FakeTransport('m1');
+    helloReceiver(hub, r1, 'tela-1');
+    helloReceiver(hub, r2, 'tela-2');
+    helloMobile(hub, m1, TOKEN);
+    expect(hub.getMobileCount()).toBe(1);
+
+    clock.t = 12_345;
+    hub.broadcastCommand('next', 'usb');
+    expect(hub.getLastDispatch()).toEqual({
+      command: 'next',
+      source: 'presenter',
+      at: 12_345,
+      deliveredCount: 2,
+      seq: 1
+    });
+
+    clock.t = 12_999;
+    hub.receive('m1', JSON.stringify({ type: 'command', command: 'blackout', source: 'mobile', seq: 1, sentAt: 1 }));
+    expect(hub.getLastDispatch()).toEqual({
+      command: 'blackout',
+      source: 'mobile',
+      at: 12_999,
+      deliveredCount: 2,
+      seq: 2
+    });
+
+    hub.disconnect('m1');
+    expect(hub.getMobileCount()).toBe(0);
+  });
 });

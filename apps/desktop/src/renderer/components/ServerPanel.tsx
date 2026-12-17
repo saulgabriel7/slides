@@ -1,7 +1,7 @@
 import type { Platform, SlideCommand } from '@slidehub/protocol';
 import { ArrowLeft, ArrowRight, Check, Copy, EyeOff, RefreshCw, Usb } from 'lucide-react';
 import { useState } from 'react';
-import type { ServerView } from '../../shared/types';
+import type { DispatchSource, ServerView } from '../../shared/types';
 import { PermissionBanner } from './PermissionBanner';
 import { Button } from './ui/Button';
 import { Switch } from './ui/Switch';
@@ -32,6 +32,16 @@ function formatAction(command: SlideCommand | null): string {
   return 'Não mapeada';
 }
 
+function formatSource(source: DispatchSource): string {
+  if (source === 'presenter') return 'Passador USB';
+  if (source === 'mobile') return 'Celular';
+  return 'Painel';
+}
+
+function formatTime(ts: number): string {
+  return new Date(ts).toLocaleTimeString('pt-BR', { hour12: false });
+}
+
 export function ServerPanel({
   server,
   onSetArmed,
@@ -44,11 +54,13 @@ export function ServerPanel({
   onRecheckPermission
 }: ServerPanelProps) {
   const [debounceInput, setDebounceInput] = useState(String(server.debounceMs));
-  const [copied, setCopied] = useState(false);
+  const [copiedUrl, setCopiedUrl] = useState(false);
+  const [copiedAddress, setCopiedAddress] = useState(false);
 
   const qrDataUri = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(server.qrSvg)}`;
   const onlineCount = server.receivers.filter((r) => r.state === 'online').length;
   const isTesting = server.presenterMode === 'testing';
+  const addressLabel = server.ip ? `${server.ip}:${server.port}` : `127.0.0.1:${server.port}`;
 
   const activeUsb =
     server.usbDevices.find((d) => d.id === server.preferredUsbId) ?? server.usbDevices[0] ?? null;
@@ -69,11 +81,11 @@ export function ServerPanel({
     }
   };
 
-  const copyUrl = async () => {
+  const copyText = async (text: string, onDone: (v: boolean) => void) => {
     try {
-      await navigator.clipboard.writeText(server.url);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1800);
+      await navigator.clipboard.writeText(text);
+      onDone(true);
+      window.setTimeout(() => onDone(false), 1600);
     } catch {
       // clipboard indisponível
     }
@@ -98,20 +110,57 @@ export function ServerPanel({
         {/* Coluna esquerda (~58%): Telas conectadas + Controles rápidos */}
         <div className="flex flex-col gap-4">
           <section className="card-blueprint flex flex-col">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-sm font-semibold tracking-[-0.025em] text-[#0a0a0a]">
                 Telas conectadas
               </h2>
-              <span className="rounded-[18px] bg-[#f5f5f5] px-2.5 py-1 font-mono text-xs text-[#737373] tabular-nums">
-                {server.ip ? `${server.ip}:${server.port}` : `Porta ${server.port}`}
-              </span>
+
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => void copyText(addressLabel, setCopiedAddress)}
+                  title="Clique para copiar o endereço do servidor"
+                  className="inline-flex items-center gap-1.5 rounded-[18px] bg-[#f5f5f5] px-2.5 py-1 font-mono text-xs text-[#171717] transition-colors hover:bg-[#e5e5e5] tabular-nums"
+                >
+                  {copiedAddress ? (
+                    <>
+                      <Check className="h-3 w-3 text-emerald-600" />
+                      <span>Copiado</span>
+                    </>
+                  ) : (
+                    <>
+                      <span>{addressLabel}</span>
+                      <Copy className="h-3 w-3 text-[#737373]" />
+                    </>
+                  )}
+                </button>
+
+                <span
+                  className={`inline-flex items-center gap-1 rounded-[18px] bg-[#f5f5f5] px-2 py-1 text-[11px] font-medium ${
+                    server.udpDiscoveryActive ? 'text-[#737373]' : 'text-[#e7000b]'
+                  }`}
+                >
+                  <span
+                    className={`h-1.5 w-1.5 rounded-full ${
+                      server.udpDiscoveryActive ? 'bg-emerald-500' : 'bg-[#e7000b]'
+                    }`}
+                  />
+                  {server.udpDiscoveryActive ? 'UDP ativo' : 'UDP indisponível'}
+                </span>
+              </div>
             </div>
 
             {server.receivers.length === 0 ? (
-              <div className="mt-4 flex flex-col items-center justify-center rounded-[10px] bg-[#fafafa] px-4 py-10 text-center">
-                <p className="text-sm font-medium text-[#171717]">Nenhuma tela conectada ainda</p>
-                <p className="mt-1 max-w-xs text-xs text-[#737373]">
-                  Abra o SlideHub no modo Receptor nos outros computadores na mesma rede local.
+              <div className="mt-4 flex flex-col items-center justify-center rounded-[10px] bg-[#fafafa] px-4 py-8 text-center">
+                <div className="inline-flex items-center gap-2 rounded-[18px] border border-[#e5e5e5] bg-white px-3 py-1 text-xs font-medium text-[#171717]">
+                  <span className="relative flex h-2 w-2">
+                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-500 opacity-60" />
+                    <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
+                  </span>
+                  <span className="tabular-nums">Servidor no ar em {addressLabel}</span>
+                </div>
+                <p className="mt-2.5 max-w-xs text-xs text-[#737373]">
+                  Aguardando receptores na mesma rede. Abra o SlideHub no modo Receptor nos outros computadores.
                 </p>
               </div>
             ) : (
@@ -193,6 +242,34 @@ export function ServerPanel({
                 <EyeOff className="h-4 w-4 text-[#737373]" />
                 Tela preta
               </Button>
+            </div>
+
+            <div className="mt-3.5 flex items-center justify-between gap-2 rounded-[10px] bg-[#fafafa] px-3 py-2 text-xs">
+              {server.lastDispatch ? (
+                <>
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span
+                      key={server.lastDispatch.seq}
+                      className="h-2 w-2 shrink-0 animate-ping rounded-full bg-emerald-500"
+                    />
+                    <span className="font-medium text-[#0a0a0a]">
+                      {formatAction(server.lastDispatch.command)}
+                    </span>
+                    <span className="text-[#737373]">·</span>
+                    <span className="truncate text-[#737373]">
+                      {formatSource(server.lastDispatch.source)} · {server.lastDispatch.deliveredCount}{' '}
+                      {server.lastDispatch.deliveredCount === 1 ? 'tela' : 'telas'}
+                    </span>
+                  </div>
+                  <span className="shrink-0 font-mono text-[11px] text-[#737373] tabular-nums">
+                    {formatTime(server.lastDispatch.at)}
+                  </span>
+                </>
+              ) : (
+                <span className="text-[#737373]">
+                  Os comandos disparados pelo passador, celular ou botões aparecerão aqui.
+                </span>
+              )}
             </div>
           </section>
         </div>
@@ -294,7 +371,11 @@ export function ServerPanel({
                 <div className="flex items-center gap-1.5">
                   <span
                     className={`h-1.5 w-1.5 rounded-full ${
-                      server.presenterMode === 'armed' ? 'bg-emerald-500' : 'bg-[#a3a3a3]'
+                      server.presenterMode === 'armed'
+                        ? 'bg-emerald-500'
+                        : server.presenterMode === 'testing'
+                          ? 'bg-amber-500'
+                          : 'bg-[#a3a3a3]'
                     }`}
                   />
                   <span className="text-[#737373]">Estado:</span>
@@ -331,7 +412,6 @@ export function ServerPanel({
               </div>
             </div>
 
-            {/* Diagnóstico ao vivo no modo Testando (ou último sinal discreto) */}
             {isTesting ? (
               <div className="mt-3 flex items-center justify-between gap-2 rounded-[10px] border border-[#e5e5e5] bg-[#fafafa] px-3 py-2 text-xs">
                 {server.lastSignal ? (
@@ -372,9 +452,21 @@ export function ServerPanel({
           </section>
 
           <section className="card-blueprint flex flex-col">
-            <h2 className="text-sm font-semibold tracking-[-0.025em] text-[#0a0a0a]">
-              Controle pelo celular
-            </h2>
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-sm font-semibold tracking-[-0.025em] text-[#0a0a0a]">
+                Controle pelo celular
+              </h2>
+              <span className="inline-flex items-center gap-1.5 rounded-[18px] bg-[#f5f5f5] px-2.5 py-0.5 text-[11px] font-medium text-[#171717] tabular-nums">
+                <span
+                  className={`h-1.5 w-1.5 rounded-full ${
+                    server.mobileClients > 0 ? 'bg-emerald-500' : 'bg-[#a3a3a3]'
+                  }`}
+                />
+                {server.mobileClients > 0
+                  ? `${server.mobileClients} ${server.mobileClients === 1 ? 'celular conectado' : 'celulares conectados'}`
+                  : 'Aguardando celular'}
+              </span>
+            </div>
             <p className="mt-0.5 text-xs text-[#737373]">
               Escaneie na mesma rede Wi-Fi para controlar os slides.
             </p>
@@ -395,9 +487,9 @@ export function ServerPanel({
                 >
                   {server.url}
                 </p>
-                <Button variant="secondary" size="sm" onClick={() => void copyUrl()}>
-                  {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5 text-[#737373]" />}
-                  {copied ? 'Link copiado' : 'Copiar link'}
+                <Button variant="secondary" size="sm" onClick={() => void copyText(server.url, setCopiedUrl)}>
+                  {copiedUrl ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5 text-[#737373]" />}
+                  {copiedUrl ? 'Link copiado' : 'Copiar link'}
                 </Button>
               </div>
             </div>
