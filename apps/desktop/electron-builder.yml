@@ -1,0 +1,28 @@
+appId: com.saulgabriel.slidehub
+productName: SlideHub
+copyright: Copyright © saulgabriel
+
+directories:
+  output: release
+
+files:
+  - dist/**/*
+  - dist-electron/**/*
+  - package.json
+
+asarUnpack:
+  - "**/node_modules/koffi/**"
+  - "**/node_modules/uiohook-napi/**"
+
+mac:
+  category: public.app-category.utilities
+  target:
+    - dmg
+
+win:
+  target:
+    - nsis
+
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
