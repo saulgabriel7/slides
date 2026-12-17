@@ -1,4 +1,4 @@
-import { ShieldAlert } from 'lucide-react';
+import { AlertCircle } from 'lucide-react';
 import type { PermissionInfo } from '../../shared/types';
 import { Button } from './ui/Button';
 
@@ -12,23 +12,20 @@ export function PermissionBanner({ permission, onOpenSettings, onRecheck }: Perm
   if (permission.granted || !permission.guidance) return null;
 
   return (
-    <div className="flex flex-col gap-3 rounded-[20px] border border-black bg-[#ffd731] p-4 text-black sm:flex-row sm:items-center sm:justify-between">
-      <div className="flex items-start gap-3">
-        <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-black bg-white">
-          <ShieldAlert className="h-4 w-4 text-black" />
-        </span>
-        <div>
-          <p className="text-sm font-bold">Permissão necessária no macOS</p>
-          <p className="mt-0.5 text-xs font-medium leading-relaxed text-black/85">{permission.guidance}</p>
-        </div>
+    <div className="flex flex-col gap-2.5 rounded-[18px] border border-[#e5e5e5] bg-white px-4 py-2.5 shadow-[0_0_0_1px_rgba(23,23,23,0.04),0_1px_2px_rgba(0,0,0,0.06)] sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex min-w-0 items-center gap-2.5">
+        <AlertCircle className="h-4 w-4 shrink-0 text-[#e7000b]" />
+        <p className="truncate text-xs text-[#171717]" title={permission.guidance}>
+          <span className="font-semibold text-[#0a0a0a]">Permissão no macOS:</span> {permission.guidance}
+        </p>
       </div>
 
-      <div className="flex shrink-0 flex-wrap gap-2">
+      <div className="flex shrink-0 items-center gap-2">
         <Button variant="primary" size="sm" onClick={onOpenSettings}>
           Abrir Ajustes
         </Button>
-        <Button variant="secondary" size="sm" onClick={onRecheck}>
-          Verificar novamente
+        <Button variant="outline" size="sm" onClick={onRecheck}>
+          Verificar
         </Button>
       </div>
     </div>

@@ -1,4 +1,5 @@
 import type { SlideCommand } from '@slidehub/protocol';
+import { ArrowLeft, ArrowRight, EyeOff, Lock, Unlock } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { MobileClient, createBrowserSocket, type MobileSnapshot } from './client';
 import { createLock } from './lock';
@@ -101,29 +102,34 @@ export function MobileApp() {
 
   const statusText =
     snapshot.state === 'online'
-      ? `Conectado · ${snapshot.receiversOnline}/${snapshot.receiversTotal} tela(s) online`
+      ? `${snapshot.receiversOnline}/${Math.max(3, snapshot.receiversTotal)} telas conectadas`
       : snapshot.state === 'unauthorized'
         ? 'Token inválido — escaneie o QR Code novamente'
         : snapshot.state === 'reconnecting'
           ? 'Reconectando ao Servidor...'
           : 'Conectando ao Servidor...';
 
-  const statusColor =
+  const statusDot =
     snapshot.state === 'online'
-      ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+      ? 'bg-emerald-500'
       : snapshot.state === 'unauthorized'
-        ? 'bg-red-500/15 text-red-300 border-red-500/30'
-        : 'bg-amber-500/15 text-amber-300 border-amber-500/30';
+        ? 'bg-[#e7000b]'
+        : 'bg-[#737373]';
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-md flex-col justify-between bg-zinc-950 p-4 text-zinc-100 select-none">
-      <header className="space-y-2">
+    <main className="mx-auto flex min-h-screen max-w-md flex-col justify-between bg-[#0a0a0a] p-4 text-[#fafafa] select-none">
+      <header className="space-y-3">
         <div className="flex items-center justify-between">
-          <span className="text-xs font-semibold tracking-widest text-zinc-400 uppercase">SlideHub Mobile</span>
-          {lastSent && <span className="text-xs text-zinc-500">Último: {lastSent}</span>}
+          <div className="flex items-center gap-2">
+            <img src="./favicon.svg" alt="SlideHub" className="h-5 w-5 rounded-[5px]" />
+            <span className="text-sm font-semibold tracking-[-0.025em] text-[#fafafa]">SlideHub</span>
+          </div>
+          {lastSent && <span className="text-xs text-[#737373]">Último: {lastSent}</span>}
         </div>
-        <div className={`rounded-lg border px-3 py-2 text-center text-sm font-medium ${statusColor}`}>
-          {statusText}
+
+        <div className="flex items-center justify-center gap-2 rounded-[18px] border border-[#262626] bg-[#171717] px-3.5 py-2 text-xs font-medium text-[#e5e5e5] tabular-nums">
+          <span className={`h-2 w-2 shrink-0 rounded-full ${statusDot}`} />
+          <span>{statusText}</span>
         </div>
       </header>
 
@@ -132,9 +138,10 @@ export function MobileApp() {
           type="button"
           disabled={!canSend}
           onClick={() => trigger('next', 'Próximo')}
-          className="flex flex-1 items-center justify-center rounded-2xl bg-emerald-600 text-2xl font-bold text-white transition active:scale-[0.98] disabled:bg-zinc-800 disabled:text-zinc-500"
+          className="flex flex-1 items-center justify-center gap-3 rounded-[24px] bg-white text-2xl font-semibold tracking-[-0.025em] text-[#0a0a0a] transition active:scale-[0.985] disabled:bg-[#171717] disabled:text-[#525252]"
         >
-          Próximo →
+          <span>Próximo</span>
+          <ArrowRight className="h-6 w-6" />
         </button>
 
         <div className="grid grid-cols-2 gap-3">
@@ -142,18 +149,20 @@ export function MobileApp() {
             type="button"
             disabled={!canSend}
             onClick={() => trigger('prev', 'Anterior')}
-            className="flex h-24 items-center justify-center rounded-2xl bg-zinc-800 text-lg font-semibold text-zinc-100 transition active:scale-[0.98] disabled:bg-zinc-900 disabled:text-zinc-600"
+            className="flex h-24 items-center justify-center gap-2 rounded-[24px] border border-[#262626] bg-[#171717] text-base font-medium text-[#fafafa] transition active:scale-[0.985] disabled:border-[#1f1f1f] disabled:text-[#525252]"
           >
-            ← Anterior
+            <ArrowLeft className="h-4 w-4" />
+            <span>Anterior</span>
           </button>
 
           <button
             type="button"
             disabled={!canSend}
             onClick={() => trigger('blackout', 'Tela Preta')}
-            className="flex h-24 items-center justify-center rounded-2xl bg-zinc-800 text-lg font-semibold text-zinc-100 transition active:scale-[0.98] disabled:bg-zinc-900 disabled:text-zinc-600"
+            className="flex h-24 items-center justify-center gap-2 rounded-[24px] border border-[#262626] bg-[#171717] text-base font-medium text-[#fafafa] transition active:scale-[0.985] disabled:border-[#1f1f1f] disabled:text-[#525252]"
           >
-            Tela Preta (B)
+            <EyeOff className="h-4 w-4" />
+            <span>Tela preta</span>
           </button>
         </div>
       </section>
@@ -166,21 +175,23 @@ export function MobileApp() {
             onPointerUp={onHoldEnd}
             onPointerLeave={onHoldEnd}
             onPointerCancel={onHoldEnd}
-            className="relative w-full overflow-hidden rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-4 text-center text-sm font-semibold text-amber-200"
+            className="relative flex w-full items-center justify-center gap-2 overflow-hidden rounded-[18px] border border-[#262626] bg-[#171717] px-4 py-3.5 text-sm font-medium text-[#e5e5e5]"
           >
             <span
-              className="pointer-events-none absolute inset-y-0 left-0 bg-amber-500/30 transition-[width] duration-75"
+              className="pointer-events-none absolute inset-y-0 left-0 bg-white/15 transition-[width] duration-75"
               style={{ width: `${Math.round(holdProgress * 100)}%` }}
             />
+            <Lock className="relative h-4 w-4 text-[#737373]" />
             <span className="relative">Segure 1 s para destravar</span>
           </button>
         ) : (
           <button
             type="button"
             onClick={onLockNow}
-            className="w-full rounded-xl border border-zinc-700 bg-zinc-900 px-4 py-3 text-center text-sm font-medium text-zinc-300"
+            className="flex w-full items-center justify-center gap-2 rounded-[18px] border border-[#262626] bg-transparent px-4 py-3 text-xs font-medium text-[#a3a3a3] hover:bg-[#171717]"
           >
-            Destravado (trava sozinho em 10 s) · Travar agora
+            <Unlock className="h-3.5 w-3.5" />
+            <span>Destravado (trava em 10 s) · Travar agora</span>
           </button>
         )}
       </footer>

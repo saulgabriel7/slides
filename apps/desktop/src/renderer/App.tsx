@@ -28,7 +28,7 @@ export function App() {
 
   if (!window.slidehub) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-[#dceeff] p-6 text-sm font-medium text-black">
+      <main className="flex min-h-screen items-center justify-center bg-[#f5f5f5] p-6 text-sm text-[#737373]">
         Abra o SlideHub pelo aplicativo desktop Electron.
       </main>
     );
@@ -36,7 +36,7 @@ export function App() {
 
   if (!view) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-[#dceeff] p-6 text-sm font-medium text-black">
+      <main className="flex min-h-screen items-center justify-center bg-[#f5f5f5] p-6 text-sm text-[#737373]">
         Carregando SlideHub...
       </main>
     );
@@ -69,13 +69,7 @@ export function App() {
     : 0;
 
   return (
-    <main
-      className={
-        view.mode === 'receiver'
-          ? 'flex min-h-screen flex-col bg-zinc-950 text-zinc-100'
-          : 'flex min-h-screen flex-col bg-[#dceeff] text-black'
-      }
-    >
+    <main className="flex min-h-screen flex-col bg-[#f5f5f5] text-[#0a0a0a]">
       <Header
         mode={view.mode}
         onlineReceivers={onlineReceivers}

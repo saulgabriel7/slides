@@ -1,8 +1,8 @@
-# DESIGN.md — Reference Lock do SlideHub (Estilo Slush)
+# DESIGN.md — Reference Lock do SlideHub (`shadcn/ui — Clinical Blueprint`)
 
 - **Produto:** SlideHub (`com.saulgabriel.slidehub`)
-- **Direção Visual:** *Inflatable Sticker Universe on Pastel Paper* (Slush), adaptado proporcionalmente para um aplicativo desktop operacional ao vivo.
-- **Princípio Absoluto:** **ZERO `box-shadow`** e **ZERO gradientes** em todo o aplicativo. Toda elevação, separação e hierarquia vêm exclusivamente de blocos de cor sólida + **bordas `1px solid #000000`** (efeito *hand-cut*).
+- **Direção Visual:** `shadcn/ui — clinical blueprint on frosted paper` (tema claro monocromático, calmo, técnico e sem ruído visual para operação de eventos ao vivo).
+- **Exceção funcional (palco):** o Controle Web Mobile (`mobile.html`) adota a mesma linguagem geométrica (`18px`/`24px`, tipografia Geist) em superfície neutra escura `#0a0a0a` com botão `Próximo` branco `#ffffff` para evitar ofuscamento na plateia.
 
 ---
 
@@ -10,64 +10,56 @@
 
 | Token CSS | Hex | Uso Obrigatório |
 | :--- | :--- | :--- |
-| `--color-carbon` | `#000000` | Texto principal, **todas** as bordas `1px solid`, fundo de botão CTA primário |
-| `--color-paper-white` | `#ffffff` | Superfície dos cards, fundo de botões secundários, texto sobre `#000000` e `#5c4ade` |
-| `--color-sky-wash` | `#dceeff` | Fundo principal da janela e áreas de destaque amplas |
-| `--color-concrete-gray` | `#cccccc` | Superfícies desabilitadas e controles inativos |
-| `--color-soft-mist` | `#e9e9e9` | Superfícies neutras sutis (linhas internas, estado vazio, chips neutros) |
-| `--color-electric-blue` | `#4da2ff` | Detalhe decorativo de marca — **NUNCA** usar em botões CTA |
-| `--color-mint-pop` | `#55db9c` | Sticker/tag de status conectado / passador armado (`1px solid #000000`) |
-| `--color-lavender` | `#e9ccff` | Superfície de destaque do bloco **Passador USB** e tags de modo |
-| `--color-sunburst` | `#ffd731` | Atenção, pausado e aviso de permissão no macOS (`1px solid #000000`) |
-| `--color-ember` | `#fb4903` | Erro crítico ou desconexão ativa (`1px solid #000000`) |
-| `--color-voltage-violet` | `#5c4ade` | Cor oficial exclusiva do **Card de QR Code** (Controle pelo celular) |
+| `--color-canvas` | `#f5f5f5` | Fundo da janela, botões secundários ghost e inputs em repouso |
+| `--color-paper` | `#ffffff` | Superfície dos cards e popovers |
+| `--color-surface-alt` | `#fafafa` | Header superior e superfícies internas sutis (estado vazio) |
+| `--color-ink` | `#0a0a0a` | Texto principal, headings, botão primário preenchido (texto `#fafafa`), ícones |
+| `--color-ink-soft` | `#171717` | Badges sólidos e texto secundário forte |
+| `--color-mid-gray` | `#737373` | Texto auxiliar, rótulos, ícones em repouso |
+| `--color-hairline` | `#e5e5e5` | Bordas `1px solid #e5e5e5` de cards, divisores e botões outline |
+| `--color-ember` | `#e7000b` | **Exclusivamente** erro real, permissão pendente crítica ou ação destrutiva (nunca decorativo) |
 
 **Regras de cor:**
-- Nunca usar `#4da2ff` (`electric-blue`) em botões CTA.
-- Nunca aplicar gradientes ou sombras (`shadow-*`).
-- Sempre manter contraste legível (`#000000` sobre pastéis/branco; `#ffffff` sobre `#000000` e `#5c4ade`).
+- Zero cores pastel, zero lilás/roxo/amarelo gritante, zero bordas pretas pesadas e zero gradientes.
+- Indicadores de status são discretos (`8px` dot): `#10b981` conectado/armado, `#a3a3a3` neutro/pausado, `#e7000b` desconectado/erro.
 
 ---
 
 ## 2. Tipografia (100% Offline — Zero CDN)
 
-- **Display (`--font-display`):** `Bowlby One` (`@fontsource/bowlby-one`), peso `400/700`, `line-height: 0.88`, `letter-spacing: -0.02em`. Uso restrito ao título de impacto da tela inicial e wordmark.
-- **UI & Corpo (`--font-sans`):** `Plus Jakarta Sans` (`@fontsource/plus-jakarta-sans`), pesos `500` (corpo/labels) e `700` (títulos/botões/pills):
-  - Corpo: `letter-spacing: -0.01em`
-  - Botões e pills: `letter-spacing: 0.03em`
-  - Números operacionais (IPs, portas, debounce e latência em `ms`): `font-variant-numeric: tabular-nums` (`tabular-nums`).
+- **UI & Headings (`--font-sans`):** `Geist Sans` (`@fontsource/geist-sans`), pesos `400`, `500` e `600`.
+  - Títulos: `tracking-[-0.025em]`, `font-semibold`.
+  - Corpo padrão: `14px` (`text-sm`), peso `400`.
+- **Números Operacionais (`tabular-nums`):** IPs, portas, latências em `ms` e debounce usam `font-mono tabular-nums`.
 
 ---
 
-## 3. Geometria, Raios e Bordas
+## 3. Raios e Elevação
 
-- **Borda padrão universal:** `1px solid #000000` em cards, botões, pills, inputs, switches e placa do QR Code.
-- **Botões, pills, badges e switches:** `rounded-full` (`9999px`).
-- **Cards principais:** `20px` (`rounded-[20px]`) a `24px` (`rounded-[24px]`). Nunca usar cantos menores que `16px` em cards ou botões.
-- **Proibido:** bordas tracejadas (`border-dashed`), card aninhado dentro de vários cards, e "sopa de badges".
-
----
-
-## 4. Botões (Regra Rígida)
-
-- **CTA Primário (máximo 1 por bloco — ex.: `Próximo`, `Abrir Servidor`):**
-  - Fundo `#000000`, texto `#ffffff`, `rounded-full`, `border border-black`, sem sombra.
-- **Botão Secundário (ex.: `Anterior`, `Tela preta`, `Trocar modo`, `Copiar link`):**
-  - Fundo `#ffffff`, texto `#000000`, `rounded-full`, `border border-black`, hover sutil em `#e9e9e9`, sem sombra.
+- **Cards (`rounded-[24px]`):** `background: #ffffff`, `border: 1px solid #e5e5e5`, `padding: 20px`, sombra sutil:
+  ```css
+  box-shadow: 0 0 0 1px rgba(23, 23, 23, 0.05), 0 1px 3px rgba(0, 0, 0, 0.1), 0 1px 2px -1px rgba(0, 0, 0, 0.1);
+  ```
+- **Botões, inputs e badges:** `rounded-[18px]` (geometria pill).
+- **Elementos internos aninhados:** `rounded-[10px]`.
 
 ---
 
-## 5. Componentes Signature
+## 4. Botões (Sem Sombra)
 
-1. **Header (`~52px`):** barra limpa em `#ffffff` com `border-b border-black`, ícone oficial circular do SlideHub (`border border-black`), wordmark `SlideHub`, pill de status (`0/3 telas` com dot `#55db9c`/`#ffd731` contornado em preto) e botão pill `Trocar modo`.
-2. **Card de QR Code (QR Download Card):** card `20px` radius com fundo `#5c4ade` (`voltage-violet`) e `border border-black`. Placa branca quadrada (`#ffffff`, `border border-black`, `rounded-[14px]`) exibindo o QR SVG offline de um lado; título branco bold, endereço compacto em `tabular-nums` e botão pill branco `Copiar link` (feedback `Copiado!`) do outro.
-3. **Bloco Passador USB:** card `20px` radius em `#e9ccff` (`lavender`) com `border border-black`, switch acessível (`@radix-ui/react-switch`) para **Armado / Pausado**, indicador discreto da última tecla capturada e ajuste enxuto de debounce (`ms`).
-4. **Lista de Telas Conectadas:** card `24px` radius em `#ffffff` com `border border-black`, linhas limpas (`divide-y divide-black/15`) exibindo status dot (`8px`, `border border-black`), nome da tela, tag de SO (`macOS`/`Windows`) e latência em `ms` (`tabular-nums`). Estado vazio acolhedor em `#e9e9e9` explicando em 1 frase como conectar os outros computadores.
+- **Primário preenchido:** fundo `#0a0a0a`, texto `#fafafa`, sem borda (`hover:bg-[#171717]`).
+- **Secundário ghost:** fundo `#f5f5f5`, texto `#0a0a0a`, sem borda (`hover:bg-[#e5e5e5]`).
+- **Outline:** fundo `transparent`, texto `#0a0a0a`, borda `1px solid #e5e5e5` (`hover:bg-[#f5f5f5]`).
 
 ---
 
-## 6. Microcopy Humana
+## 5. Layout e Aproveitamento de Tela (Janela `980×680`, mín. `760×540`)
 
-- Direta, curta e em português natural de palco.
-- Evitar jargão artificial (*"Telemetria"*, *"Rack"*, *"Deck"*, *"Hub Engine"*).
-- Preferir: **"Telas conectadas"**, **"Passador USB"**, **"Controle pelo celular"**, **"Trocar modo"**, **"Pronto para avançar"**, **"Pausado — teclado livre"**.
+1. **Header (`52px`):** `#fafafa`, borda inferior `1px solid #e5e5e5`, ícone oficial do SlideHub + `SlideHub`, badge soft `#f5f5f5` com status (`0/3 telas` ou `Receptor`) e botão outline `Trocar modo`.
+2. **PermissionBanner:** compacto em 1 linha horizontal (`#ffffff`, `border #e5e5e5`, ícone discreto em `#e7000b`, ações `Abrir Ajustes` e `Verificar`).
+3. **ModePicker:** centrado sobre `#f5f5f5`, 2 cards `#ffffff` (`24px`, `1px solid #e5e5e5`) lado a lado e checkbox limpo abaixo.
+4. **ServerPanel (Grid 2 colunas a partir de `760px`, sem scroll):**
+   - Esquerda (~58%): **Telas conectadas** + **Controles rápidos** (`Anterior`, `Próximo` em destaque `#0a0a0a`, `Tela preta`).
+   - Direita (~42%): **Passador USB** (switch + última tecla + debounce) + **Controle pelo celular** (QR Code nítido + URL truncada + botão `Copiar link`).
+5. **ReceiverPanel:** mesmo padrão `#f5f5f5` / cards `#ffffff` (`24px`), compacto e direto, com IP manual recolhível/discreto.
+6. **MobileApp:** tema escuro neutro `#0a0a0a` com botão `Próximo` `#ffffff` (`#0a0a0a` ink), raios `18px`/`24px` e trava anti-toque discreta.
