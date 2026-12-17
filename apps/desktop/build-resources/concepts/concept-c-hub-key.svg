@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-labelledby="title">
+  <title id="title">SlideHub — Conceito C (Tecla Central)</title>
+  <g id="symbol" fill="#000000">
+    <path fill-rule="evenodd" d="
+      M68 24 H188 A44 44 0 0 1 232 68 V188 A44 44 0 0 1 188 232 H68 A44 44 0 0 1 24 188 V68 A44 44 0 0 1 68 24 Z
+      M74 73 H106 V95 H74 Z
+      M74 117 H106 V139 H74 Z
+      M74 161 H106 V183 H74 Z
+      M128 73 L183 128 L128 183 Z
+    "/>
+  </g>
+</svg>

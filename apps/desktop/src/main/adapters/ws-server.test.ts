@@ -21,6 +21,10 @@ beforeEach(() => {
   fs.mkdirSync(path.join(dist, 'assets'), { recursive: true });
   fs.writeFileSync(path.join(dist, 'mobile.html'), '<!doctype html><title>mobile</title>');
   fs.writeFileSync(path.join(dist, 'index.html'), '<!doctype html><title>DESKTOP-UI</title>');
+  fs.writeFileSync(path.join(dist, 'favicon.svg'), '<svg/>');
+  fs.writeFileSync(path.join(dist, 'favicon.ico'), 'ico');
+  fs.writeFileSync(path.join(dist, 'apple-touch-icon.png'), 'png');
+  fs.writeFileSync(path.join(dist, 'tray-icon.png'), 'tray');
   fs.writeFileSync(path.join(dist, 'assets', 'app.js'), 'console.log(1)');
   fs.writeFileSync(path.join(dist, 'assets', 'app.css'), 'body{}');
   fs.writeFileSync(outside, 'SEGREDO');
@@ -104,6 +108,20 @@ describe('SlideHubServer — HTTP (E1)', () => {
     expect(js.headers['x-content-type-options']).toBe('nosniff');
     const css = await get(port, '/assets/app.css');
     expect(css.headers['content-type']).toContain('text/css');
+  });
+
+  it('serve favicons do Controle Mobile (svg, ico, apple-touch-icon) e bloqueia tray-icon', async () => {
+    const { port } = await start();
+    const svg = await get(port, '/favicon.svg');
+    expect(svg.status).toBe(200);
+    expect(svg.headers['content-type']).toContain('image/svg+xml');
+    const ico = await get(port, '/favicon.ico');
+    expect(ico.status).toBe(200);
+    expect(ico.headers['content-type']).toContain('image/x-icon');
+    const apple = await get(port, '/apple-touch-icon.png');
+    expect(apple.status).toBe(200);
+    expect(apple.headers['content-type']).toContain('image/png');
+    expect((await get(port, '/tray-icon.png')).status).toBe(404);
   });
 
   it('NÃO expõe a interface do desktop (index.html) nem arquivos fora da whitelist', async () => {

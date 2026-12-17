@@ -4,6 +4,7 @@ copyright: Copyright © saulgabriel
 
 directories:
   output: release
+  buildResources: build-resources
 
 files:
   - dist/**/*
@@ -16,10 +17,12 @@ asarUnpack:
 
 mac:
   category: public.app-category.utilities
+  icon: build-resources/icon.icns
   target:
     - dmg
 
 win:
+  icon: build-resources/icon.ico
   target:
     - nsis
 

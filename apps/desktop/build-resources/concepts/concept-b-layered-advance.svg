@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-labelledby="title">
+  <title id="title">SlideHub — Conceito B (Três Planos)</title>
+  <g id="symbol" fill="#000000">
+    <path d="M42 86 L84 128 L42 170 Z"/>
+    <path d="M42 56 H78 L150 128 L78 200 H42 L114 128 Z"/>
+    <path d="M106 56 H142 L214 128 L142 200 H106 L178 128 Z"/>
+  </g>
+</svg>

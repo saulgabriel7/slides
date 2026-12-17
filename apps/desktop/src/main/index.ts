@@ -204,6 +204,7 @@ async function bootstrap(): Promise<void> {
   const store = new FileSettingsStore(settingsPath, os.hostname());
 
   trayController = new TrayController({
+    iconPath: path.join(distDir, 'tray-icon.png'),
     showWindow: () => showMainWindow(),
     switchMode: () => {
       void modeController?.switchMode().then(() => {

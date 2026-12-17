@@ -1,0 +1,292 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SlideHub — Prévia dos 3 Conceitos (Checkpoint 1 · P&amp;B)</title>
+    <style>
+      :root {
+        --bg-page: #f4f4f5;
+        --bg-card: #ffffff;
+        --bg-dark: #09090b;
+        --border: #e4e4e7;
+        --border-dark: #27272a;
+        --text: #18181b;
+        --muted: #71717a;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        padding: 32px;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif;
+        background: var(--bg-page);
+        color: var(--text);
+      }
+      header {
+        max-width: 1280px;
+        margin: 0 auto 28px;
+      }
+      h1 {
+        margin: 0 0 6px;
+        font-size: 22px;
+        font-weight: 600;
+        letter-spacing: -0.02em;
+      }
+      .subtitle {
+        margin: 0;
+        font-size: 13px;
+        color: var(--muted);
+      }
+      .grid {
+        max-width: 1280px;
+        margin: 0 auto;
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 20px;
+      }
+      .card {
+        background: var(--bg-card);
+        border: 1px solid var(--border);
+        border-radius: 16px;
+        overflow: hidden;
+      }
+      .card-head {
+        padding: 18px 20px 14px;
+        border-bottom: 1px solid var(--border);
+      }
+      .card-head h2 {
+        margin: 0;
+        font-size: 16px;
+        font-weight: 600;
+      }
+      .tag {
+        display: inline-block;
+        margin-left: 8px;
+        padding: 2px 8px;
+        font-size: 11px;
+        font-weight: 600;
+        border-radius: 999px;
+        background: #18181b;
+        color: #ffffff;
+        vertical-align: middle;
+      }
+      .card-head p {
+        margin: 6px 0 0;
+        font-size: 12px;
+        line-height: 1.45;
+        color: var(--muted);
+      }
+      .surface {
+        padding: 20px;
+      }
+      .surface.light {
+        background: #ffffff;
+        color: #18181b;
+        border-bottom: 1px solid var(--border);
+      }
+      .surface.dark {
+        background: var(--bg-dark);
+        color: #f4f4f5;
+      }
+      .surface-label {
+        font-size: 11px;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        opacity: 0.65;
+        margin-bottom: 14px;
+      }
+      .sizes {
+        display: flex;
+        align-items: flex-end;
+        gap: 20px;
+        flex-wrap: wrap;
+      }
+      .sample {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 8px;
+      }
+      .sample span {
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 11px;
+        opacity: 0.65;
+      }
+      .surface.dark img {
+        filter: invert(1);
+      }
+      .hero-section {
+        max-width: 1280px;
+        margin: 28px auto 0;
+      }
+      .hero-title {
+        font-size: 14px;
+        font-weight: 600;
+        margin: 0 0 12px;
+        color: var(--text);
+      }
+      .hero-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 20px;
+      }
+      .hero-card {
+        border-radius: 16px;
+        overflow: hidden;
+        border: 1px solid var(--border);
+      }
+      .hero-pane {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+        gap: 10px;
+      }
+      .hero-pane.light {
+        background: #ffffff;
+      }
+      .hero-pane.dark {
+        background: var(--bg-dark);
+      }
+      .hero-pane.dark img {
+        filter: invert(1);
+      }
+      .hero-pane img {
+        width: 100%;
+        max-width: 512px;
+        height: auto;
+        aspect-ratio: 1 / 1;
+      }
+      .hero-pane span {
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 11px;
+        opacity: 0.65;
+      }
+      .hero-pane.dark span {
+        color: #f4f4f5;
+      }
+      @media (max-width: 960px) {
+        .grid, .hero-grid { grid-template-columns: 1fr; }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>SlideHub — Checkpoint 1: Conceitos P&amp;B</h1>
+      <p class="subtitle">
+        Auditoria óptica <code>svg_audit.py</code>: 100/100 nos 3 conceitos · Comparação em 16px (favicon/tray), 32px (taskbar), 64px (Dock) e 512px (mestre), sobre <code>#FFFFFF</code> e <code>#09090B</code>.
+      </p>
+    </header>
+
+    <section class="grid">
+      <article class="card">
+        <div class="card-head">
+          <h2>A — Sinal 1→3</h2>
+          <p>Nó emissor central projetando 3 telas sincronizadas com impulso direcional à direita.</p>
+        </div>
+        <div class="surface light">
+          <div class="surface-label">Fundo claro · #FFFFFF</div>
+          <div class="sizes">
+            <div class="sample"><img src="./concept-a-sync-fan.svg" width="16" height="16" alt="A 16px" /><span>16px</span></div>
+            <div class="sample"><img src="./concept-a-sync-fan.svg" width="32" height="32" alt="A 32px" /><span>32px</span></div>
+            <div class="sample"><img src="./concept-a-sync-fan.svg" width="64" height="64" alt="A 64px" /><span>64px</span></div>
+          </div>
+        </div>
+        <div class="surface dark">
+          <div class="surface-label">Fundo escuro · #09090B</div>
+          <div class="sizes">
+            <div class="sample"><img src="./concept-a-sync-fan.svg" width="16" height="16" alt="A 16px dark" /><span>16px</span></div>
+            <div class="sample"><img src="./concept-a-sync-fan.svg" width="32" height="32" alt="A 32px dark" /><span>32px</span></div>
+            <div class="sample"><img src="./concept-a-sync-fan.svg" width="64" height="64" alt="A 64px dark" /><span>64px</span></div>
+          </div>
+        </div>
+      </article>
+
+      <article class="card">
+        <div class="card-head">
+          <h2>B — Três Planos <span class="tag">Recomendado</span></h2>
+          <p>Gatilho triangular de avanço em 45° lançando dois planos paralelos sincronizados.</p>
+        </div>
+        <div class="surface light">
+          <div class="surface-label">Fundo claro · #FFFFFF</div>
+          <div class="sizes">
+            <div class="sample"><img src="./concept-b-layered-advance.svg" width="16" height="16" alt="B 16px" /><span>16px</span></div>
+            <div class="sample"><img src="./concept-b-layered-advance.svg" width="32" height="32" alt="B 32px" /><span>32px</span></div>
+            <div class="sample"><img src="./concept-b-layered-advance.svg" width="64" height="64" alt="B 64px" /><span>64px</span></div>
+          </div>
+        </div>
+        <div class="surface dark">
+          <div class="surface-label">Fundo escuro · #09090B</div>
+          <div class="sizes">
+            <div class="sample"><img src="./concept-b-layered-advance.svg" width="16" height="16" alt="B 16px dark" /><span>16px</span></div>
+            <div class="sample"><img src="./concept-b-layered-advance.svg" width="32" height="32" alt="B 32px dark" /><span>32px</span></div>
+            <div class="sample"><img src="./concept-b-layered-advance.svg" width="64" height="64" alt="B 64px dark" /><span>64px</span></div>
+          </div>
+        </div>
+      </article>
+
+      <article class="card">
+        <div class="card-head">
+          <h2>C — Tecla Central</h2>
+          <p>Tecla geométrica (squircle) com recorte em espaço negativo de 3 telas + avanço.</p>
+        </div>
+        <div class="surface light">
+          <div class="surface-label">Fundo claro · #FFFFFF</div>
+          <div class="sizes">
+            <div class="sample"><img src="./concept-c-hub-key.svg" width="16" height="16" alt="C 16px" /><span>16px</span></div>
+            <div class="sample"><img src="./concept-c-hub-key.svg" width="32" height="32" alt="C 32px" /><span>32px</span></div>
+            <div class="sample"><img src="./concept-c-hub-key.svg" width="64" height="64" alt="C 64px" /><span>64px</span></div>
+          </div>
+        </div>
+        <div class="surface dark">
+          <div class="surface-label">Fundo escuro · #09090B</div>
+          <div class="sizes">
+            <div class="sample"><img src="./concept-c-hub-key.svg" width="16" height="16" alt="C 16px dark" /><span>16px</span></div>
+            <div class="sample"><img src="./concept-c-hub-key.svg" width="32" height="32" alt="C 32px dark" /><span>32px</span></div>
+            <div class="sample"><img src="./concept-c-hub-key.svg" width="64" height="64" alt="C 64px dark" /><span>64px</span></div>
+          </div>
+        </div>
+      </article>
+    </section>
+
+    <section class="hero-section">
+      <h2 class="hero-title">Escala 512px (mestre — claro e escuro)</h2>
+      <div class="hero-grid">
+        <div class="hero-card">
+          <div class="hero-pane light">
+            <img src="./concept-a-sync-fan.svg" width="512" height="512" alt="A 512px claro" />
+            <span>A · 512px · #FFFFFF</span>
+          </div>
+          <div class="hero-pane dark">
+            <img src="./concept-a-sync-fan.svg" width="512" height="512" alt="A 512px escuro" />
+            <span>A · 512px · #09090B</span>
+          </div>
+        </div>
+
+        <div class="hero-card">
+          <div class="hero-pane light">
+            <img src="./concept-b-layered-advance.svg" width="512" height="512" alt="B 512px claro" />
+            <span>B · 512px · #FFFFFF</span>
+          </div>
+          <div class="hero-pane dark">
+            <img src="./concept-b-layered-advance.svg" width="512" height="512" alt="B 512px escuro" />
+            <span>B · 512px · #09090B</span>
+          </div>
+        </div>
+
+        <div class="hero-card">
+          <div class="hero-pane light">
+            <img src="./concept-c-hub-key.svg" width="512" height="512" alt="C 512px claro" />
+            <span>C · 512px · #FFFFFF</span>
+          </div>
+          <div class="hero-pane dark">
+            <img src="./concept-c-hub-key.svg" width="512" height="512" alt="C 512px escuro" />
+            <span>C · 512px · #09090B</span>
+          </div>
+        </div>
+      </div>
+    </section>
+  </body>
+</html>

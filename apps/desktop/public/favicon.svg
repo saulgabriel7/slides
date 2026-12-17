@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-labelledby="title">
+  <title id="title">SlideHub — Favicon</title>
+  <rect x="8" y="8" width="240" height="240" rx="56" fill="#09090B"/>
+  <g id="symbol" fill="#FFFFFF">
+    <rect x="60" y="62" width="40" height="30" rx="4"/>
+    <rect x="60" y="113" width="40" height="30" rx="4"/>
+    <rect x="60" y="164" width="40" height="30" rx="4"/>
+    <path d="M124 62 L190 128 L124 194 Z"/>
+  </g>
+</svg>

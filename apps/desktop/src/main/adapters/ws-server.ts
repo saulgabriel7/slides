@@ -10,6 +10,7 @@ import type { Transport } from '../ports';
 
 const MAX_CLIENTS = 32;
 const MAX_PAYLOAD_BYTES = 4096;
+const ALLOWED_ROOT_ICONS = new Set(['favicon.svg', 'favicon.ico', 'apple-touch-icon.png']);
 
 const CONTENT_TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -181,6 +182,9 @@ export class SlideHubServer {
 
     if (segments.length === 0 || (segments.length === 1 && segments[0] === 'mobile.html')) {
       return path.join(this.opts.distDir, 'mobile.html');
+    }
+    if (segments.length === 1 && segments[0] && ALLOWED_ROOT_ICONS.has(segments[0])) {
+      return path.join(this.opts.distDir, segments[0]);
     }
     if (segments.length >= 2 && segments[0] === 'assets') {
       const assetsDir = path.join(this.opts.distDir, 'assets');

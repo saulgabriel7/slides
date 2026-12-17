@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-labelledby="title">
+  <title id="title">SlideHub — Tray Icon</title>
+  <g id="symbol" fill="#000000">
+    <path fill-rule="evenodd" d="
+      M64 16 H192 A48 48 0 0 1 240 64 V192 A48 48 0 0 1 192 240 H64 A48 48 0 0 1 16 192 V64 A48 48 0 0 1 64 16 Z
+      M62 62 H102 V92 H62 Z
+      M62 113 H102 V143 H62 Z
+      M62 164 H102 V194 H62 Z
+      M124 62 L190 128 L124 194 Z
+    "/>
+  </g>
+</svg>
