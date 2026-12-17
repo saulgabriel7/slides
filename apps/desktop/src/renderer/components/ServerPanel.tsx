@@ -1,5 +1,5 @@
 import type { Platform, SlideCommand } from '@slidehub/protocol';
-import { ArrowLeft, ArrowRight, Check, Copy, EyeOff, Usb } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, Copy, EyeOff, RefreshCw, Usb } from 'lucide-react';
 import { useState } from 'react';
 import type { ServerView } from '../../shared/types';
 import { PermissionBanner } from './PermissionBanner';
@@ -9,8 +9,11 @@ import { Switch } from './ui/Switch';
 interface ServerPanelProps {
   server: ServerView;
   onSetArmed: (armed: boolean) => void;
+  onSetTesting: (testing: boolean) => void;
   onSetDebounce: (ms: number) => void;
   onSendCommand: (command: SlideCommand) => void;
+  onRefreshUsb: () => void;
+  onSetPreferredUsb: (deviceId: string) => void;
   onOpenSettings: () => void;
   onRecheckPermission: () => void;
 }
@@ -22,11 +25,21 @@ function formatPlatform(platform?: Platform): string | null {
   return null;
 }
 
+function formatAction(command: SlideCommand | null): string {
+  if (command === 'next') return 'Próximo';
+  if (command === 'prev') return 'Anterior';
+  if (command === 'blackout') return 'Tela preta';
+  return 'Não mapeada';
+}
+
 export function ServerPanel({
   server,
   onSetArmed,
+  onSetTesting,
   onSetDebounce,
   onSendCommand,
+  onRefreshUsb,
+  onSetPreferredUsb,
   onOpenSettings,
   onRecheckPermission
 }: ServerPanelProps) {
@@ -35,6 +48,17 @@ export function ServerPanel({
 
   const qrDataUri = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(server.qrSvg)}`;
   const onlineCount = server.receivers.filter((r) => r.state === 'online').length;
+  const isTesting = server.presenterMode === 'testing';
+
+  const activeUsb =
+    server.usbDevices.find((d) => d.id === server.preferredUsbId) ?? server.usbDevices[0] ?? null;
+
+  const stateLabel =
+    server.presenterMode === 'armed'
+      ? 'Armado'
+      : server.presenterMode === 'testing'
+        ? 'Testando (local)'
+        : 'Pausado';
 
   const applyDebounce = () => {
     const parsed = Number.parseInt(debounceInput, 10);
@@ -70,10 +94,10 @@ export function ServerPanel({
       )}
 
       {/* Grid 2 colunas (58% / 42%) ativo já na largura mínima de 760px */}
-      <div className="grid flex-1 grid-cols-1 gap-4 md:grid-cols-[minmax(0,58fr)_minmax(0,42fr)]">
+      <div className="grid flex-1 grid-cols-1 items-start gap-4 md:grid-cols-[minmax(0,58fr)_minmax(0,42fr)]">
         {/* Coluna esquerda (~58%): Telas conectadas + Controles rápidos */}
         <div className="flex flex-col gap-4">
-          <section className="card-blueprint flex flex-1 flex-col">
+          <section className="card-blueprint flex flex-col">
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-sm font-semibold tracking-[-0.025em] text-[#0a0a0a]">
                 Telas conectadas
@@ -84,7 +108,7 @@ export function ServerPanel({
             </div>
 
             {server.receivers.length === 0 ? (
-              <div className="mt-4 flex flex-1 flex-col items-center justify-center rounded-[10px] bg-[#fafafa] px-4 py-8 text-center">
+              <div className="mt-4 flex flex-col items-center justify-center rounded-[10px] bg-[#fafafa] px-4 py-10 text-center">
                 <p className="text-sm font-medium text-[#171717]">Nenhuma tela conectada ainda</p>
                 <p className="mt-1 max-w-xs text-xs text-[#737373]">
                   Abra o SlideHub no modo Receptor nos outros computadores na mesma rede local.
@@ -186,7 +210,11 @@ export function ServerPanel({
                     Passador USB
                   </h2>
                   <p className="text-xs text-[#737373]">
-                    {server.armed ? 'Armado · pronto para avançar' : 'Pausado · teclado livre'}
+                    {isTesting
+                      ? 'Diagnóstico local · telas não avançam'
+                      : server.armed
+                        ? 'Armado · pronto para avançar'
+                        : 'Pausado · teclado livre'}
                   </p>
                 </div>
               </div>
@@ -198,13 +226,92 @@ export function ServerPanel({
               />
             </div>
 
-            <div className="mt-4 flex items-center justify-between gap-2 border-t border-[#e5e5e5] pt-3">
-              <div className="flex items-center gap-1.5 text-xs text-[#737373]">
-                <span>Última tecla</span>
-                <span className="rounded-[18px] bg-[#f5f5f5] px-2.5 py-0.5 font-mono text-[11px] font-medium text-[#171717] tabular-nums">
-                  {server.lastKey ?? 'nenhuma'}
-                </span>
+            {/* 3 indicadores compactos de prontidão */}
+            <div className="mt-3.5 grid grid-cols-1 gap-1.5 rounded-[10px] bg-[#fafafa] p-2.5 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex min-w-0 items-center gap-1.5">
+                  <span
+                    className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                      activeUsb ? 'bg-emerald-500' : 'bg-[#e7000b]'
+                    }`}
+                  />
+                  <span className="text-[#737373]">Hardware:</span>
+                  <span
+                    className={`truncate font-medium ${activeUsb ? 'text-[#0a0a0a]' : 'text-[#e7000b]'}`}
+                    title={activeUsb ? `${activeUsb.name} (${activeUsb.id})` : undefined}
+                  >
+                    {activeUsb ? `USB conectado (${activeUsb.name})` : 'USB desconectado'}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={onRefreshUsb}
+                  aria-label="Atualizar dispositivos USB"
+                  title="Atualizar dispositivos USB"
+                  className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[#737373] transition-colors hover:bg-[#e5e5e5] hover:text-[#0a0a0a]"
+                >
+                  <RefreshCw className="h-3 w-3" />
+                </button>
               </div>
+
+              {server.usbDevices.length > 1 && (
+                <div className="flex items-center justify-between gap-2 pt-0.5">
+                  <label htmlFor="usb-device-select" className="text-[11px] text-[#737373]">
+                    Receptor
+                  </label>
+                  <select
+                    id="usb-device-select"
+                    value={activeUsb?.id ?? ''}
+                    onChange={(e) => onSetPreferredUsb(e.target.value)}
+                    className="h-6 max-w-[200px] truncate rounded-[18px] bg-[#f5f5f5] px-2.5 text-[11px] font-medium text-[#0a0a0a] focus:outline-2 focus:outline-[#0a0a0a]"
+                  >
+                    {server.usbDevices.map((d) => (
+                      <option key={d.id} value={d.id}>
+                        {d.name} ({d.id})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5">
+                  <span
+                    className={`h-1.5 w-1.5 rounded-full ${
+                      server.permission.granted ? 'bg-emerald-500' : 'bg-[#e7000b]'
+                    }`}
+                  />
+                  <span className="text-[#737373]">Permissão:</span>
+                  <span
+                    className={`font-medium ${
+                      server.permission.granted ? 'text-[#0a0a0a]' : 'text-[#e7000b]'
+                    }`}
+                  >
+                    {server.permission.granted ? 'OK' : 'Pendente'}
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  <span
+                    className={`h-1.5 w-1.5 rounded-full ${
+                      server.presenterMode === 'armed' ? 'bg-emerald-500' : 'bg-[#a3a3a3]'
+                    }`}
+                  />
+                  <span className="text-[#737373]">Estado:</span>
+                  <span className="font-medium text-[#0a0a0a]">{stateLabel}</span>
+                </div>
+              </div>
+            </div>
+
+            {/* Ação Testar passador + Debounce */}
+            <div className="mt-3 flex items-center justify-between gap-2">
+              <Button
+                variant={isTesting ? 'primary' : 'outline'}
+                size="sm"
+                onClick={() => onSetTesting(!isTesting)}
+              >
+                {isTesting ? 'Encerrar teste' : 'Testar passador'}
+              </Button>
 
               <div className="flex items-center gap-1.5">
                 <label htmlFor="debounce-ms" className="text-xs text-[#737373]">
@@ -223,30 +330,65 @@ export function ServerPanel({
                 <span className="text-xs text-[#737373]">ms</span>
               </div>
             </div>
+
+            {/* Diagnóstico ao vivo no modo Testando (ou último sinal discreto) */}
+            {isTesting ? (
+              <div className="mt-3 flex items-center justify-between gap-2 rounded-[10px] border border-[#e5e5e5] bg-[#fafafa] px-3 py-2 text-xs">
+                {server.lastSignal ? (
+                  <>
+                    <div className="flex min-w-0 items-center gap-2">
+                      <span
+                        key={server.lastSignal.count}
+                        className="h-2 w-2 shrink-0 animate-ping rounded-full bg-[#0a0a0a]"
+                      />
+                      <span className="font-mono font-medium text-[#0a0a0a]">
+                        {server.lastSignal.key}
+                      </span>
+                      <span className="text-[#737373]">→</span>
+                      <span className="truncate font-medium text-[#171717]">
+                        {formatAction(server.lastSignal.command)}
+                      </span>
+                    </div>
+                    <span className="shrink-0 font-mono text-[11px] text-[#737373] tabular-nums">
+                      #{server.lastSignal.count}
+                    </span>
+                  </>
+                ) : (
+                  <span className="text-[#737373]">
+                    Aperte qualquer botão do passador para testar (sem avançar telas)...
+                  </span>
+                )}
+              </div>
+            ) : (
+              server.lastKey && (
+                <div className="mt-2.5 flex items-center justify-between border-t border-[#e5e5e5] pt-2.5 text-xs text-[#737373]">
+                  <span>Última tecla</span>
+                  <span className="rounded-[18px] bg-[#f5f5f5] px-2.5 py-0.5 font-mono text-[11px] font-medium text-[#171717] tabular-nums">
+                    {server.lastKey}
+                  </span>
+                </div>
+              )
+            )}
           </section>
 
-          <section className="card-blueprint flex flex-1 flex-col justify-between">
-            <div className="flex items-start justify-between gap-2">
-              <div>
-                <h2 className="text-sm font-semibold tracking-[-0.025em] text-[#0a0a0a]">
-                  Controle pelo celular
-                </h2>
-                <p className="mt-0.5 text-xs text-[#737373]">
-                  Escaneie na mesma rede Wi-Fi para controlar os slides.
-                </p>
-              </div>
-            </div>
+          <section className="card-blueprint flex flex-col">
+            <h2 className="text-sm font-semibold tracking-[-0.025em] text-[#0a0a0a]">
+              Controle pelo celular
+            </h2>
+            <p className="mt-0.5 text-xs text-[#737373]">
+              Escaneie na mesma rede Wi-Fi para controlar os slides.
+            </p>
 
-            <div className="mt-3 flex items-center gap-4">
+            <div className="mt-3.5 flex items-center gap-4">
               <div className="shrink-0 rounded-[10px] border border-[#e5e5e5] bg-white p-2">
                 <img
                   src={qrDataUri}
                   alt="QR Code do controle pelo celular"
-                  className="h-32 w-32"
+                  className="h-28 w-28"
                 />
               </div>
 
-              <div className="flex min-w-0 flex-1 flex-col items-start gap-2.5">
+              <div className="flex min-w-0 flex-1 flex-col items-start gap-2">
                 <p
                   className="w-full truncate rounded-[10px] bg-[#fafafa] px-2.5 py-1.5 font-mono text-[11px] text-[#737373] tabular-nums"
                   title={server.url}

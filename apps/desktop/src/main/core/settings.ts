@@ -8,7 +8,8 @@ export const DEFAULT_SETTINGS: Settings = {
   debounceMs: 250,
   manualHost: '',
   startMinimized: false,
-  deviceName: ''
+  deviceName: '',
+  preferredUsbId: ''
 };
 
 const MAX_DEBOUNCE_MS = 2000;
@@ -28,6 +29,7 @@ export function normalizeSettings(raw: unknown, fallbackDeviceName: string): Set
   const manualHost = typeof r.manualHost === 'string' ? r.manualHost.slice(0, 128) : '';
   const startMinimized = r.startMinimized === true;
   const name = typeof r.deviceName === 'string' ? r.deviceName.trim().slice(0, 64) : '';
+  const preferredUsbId = typeof r.preferredUsbId === 'string' ? r.preferredUsbId.trim().slice(0, 32) : '';
 
   return {
     mode,
@@ -35,6 +37,7 @@ export function normalizeSettings(raw: unknown, fallbackDeviceName: string): Set
     debounceMs,
     manualHost,
     startMinimized,
-    deviceName: name || fallbackDeviceName
+    deviceName: name || fallbackDeviceName,
+    preferredUsbId
   };
 }

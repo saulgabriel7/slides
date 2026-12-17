@@ -90,8 +90,11 @@ export function App() {
         <ServerPanel
           server={view.server}
           onSetArmed={(armed) => void bridge.setArmed(armed)}
+          onSetTesting={(testing) => void bridge.setTesting(testing)}
           onSetDebounce={(ms) => void bridge.setDebounce(ms)}
           onSendCommand={(command) => void bridge.sendCommand(command)}
+          onRefreshUsb={() => void bridge.refreshUsbDevices()}
+          onSetPreferredUsb={(deviceId) => void bridge.setPreferredUsb(deviceId)}
           onOpenSettings={() => void bridge.openPermissionSettings()}
           onRecheckPermission={() => void bridge.recheckPermission()}
         />

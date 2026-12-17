@@ -1,5 +1,23 @@
 import type { AppMode, ReceiverInfo, SlideCommand, SlideKey } from '@slidehub/protocol';
 
+export interface UsbDevice {
+  /** Identificador estável `vendorId:productId` (ex.: `046d:c52b`). */
+  id: string;
+  name: string;
+  manufacturer: string | null;
+  vendorId: string;
+  productId: string;
+}
+
+export type PresenterMode = 'armed' | 'paused' | 'testing';
+
+export interface PresenterSignal {
+  key: string;
+  command: SlideCommand | null;
+  at: number;
+  count: number;
+}
+
 export interface Settings {
   mode: AppMode | null;
   remember: boolean;
@@ -7,6 +25,7 @@ export interface Settings {
   manualHost: string;
   startMinimized: boolean;
   deviceName: string;
+  preferredUsbId: string;
 }
 
 export interface PermissionInfo {
@@ -25,8 +44,12 @@ export interface ServerView {
   serverId: string;
   receivers: ReceiverInfo[];
   armed: boolean;
+  presenterMode: PresenterMode;
   lastKey: string | null;
+  lastSignal: PresenterSignal | null;
   debounceMs: number;
+  usbDevices: UsbDevice[];
+  preferredUsbId: string;
   permission: PermissionInfo;
   captureError: string | null;
 }
@@ -57,8 +80,11 @@ export interface SlideHubBridge {
   chooseMode(mode: AppMode, remember: boolean): Promise<AppView>;
   switchMode(): Promise<AppView>;
   setArmed(armed: boolean): Promise<void>;
+  setTesting(testing: boolean): Promise<void>;
   setDebounce(ms: number): Promise<void>;
   sendCommand(command: SlideCommand): Promise<void>;
+  refreshUsbDevices(): Promise<void>;
+  setPreferredUsb(deviceId: string): Promise<void>;
   setManualHost(host: string): Promise<void>;
   setStartMinimized(value: boolean): Promise<void>;
   testKey(key: SlideKey): Promise<{ ok: boolean; error: string | null }>;
@@ -73,8 +99,11 @@ export const IPC = {
   chooseMode: 'slidehub:choose-mode',
   switchMode: 'slidehub:switch-mode',
   setArmed: 'slidehub:set-armed',
+  setTesting: 'slidehub:set-testing',
   setDebounce: 'slidehub:set-debounce',
   sendCommand: 'slidehub:send-command',
+  refreshUsbDevices: 'slidehub:refresh-usb',
+  setPreferredUsb: 'slidehub:set-preferred-usb',
   setManualHost: 'slidehub:set-manual-host',
   setStartMinimized: 'slidehub:set-start-minimized',
   testKey: 'slidehub:test-key',

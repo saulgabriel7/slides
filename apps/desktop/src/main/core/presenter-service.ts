@@ -1,4 +1,5 @@
 import { mapPresenterKey, type CommandSource, type SlideCommand } from '@slidehub/protocol';
+import type { PresenterMode, PresenterSignal } from '../../shared/types';
 import type { Clock, PresenterCapture } from '../ports';
 import { createDebouncer, type Debouncer } from './debounce';
 
@@ -9,7 +10,9 @@ export interface PresenterSink {
 
 export interface PresenterState {
   armed: boolean;
+  mode: PresenterMode;
   lastKey: string | null;
+  lastSignal: PresenterSignal | null;
 }
 
 export interface PresenterServiceOptions {
@@ -21,12 +24,15 @@ export interface PresenterServiceOptions {
 
 /**
  * Liga a captura global do passador ao Hub: mapeia teclas, aplica a chave
- * Armado/Pausado (começa Pausado) e o debounce. `lastKey` é atualizado sempre,
- * mesmo Pausado, para permitir testar o passador.
+ * Armado/Pausado (começa Pausado), modo Testando (diagnóstico local sem broadcast)
+ * e o debounce. `lastKey` e `lastSignal` são atualizados sempre para facilitar testes.
  */
 export class PresenterService {
   private armed = false;
+  private testing = false;
   private lastKey: string | null = null;
+  private lastSignal: PresenterSignal | null = null;
+  private signalCount = 0;
   private running = false;
   private readonly debouncer: Debouncer;
 
@@ -42,11 +48,23 @@ export class PresenterService {
 
   async stop(): Promise<void> {
     this.running = false;
+    this.testing = false;
     await this.opts.capture.stop();
   }
 
   setArmed(armed: boolean): void {
+    this.testing = false;
     this.armed = armed;
+    this.publish();
+  }
+
+  setTesting(testing: boolean): void {
+    if (this.testing === testing) return;
+    this.testing = testing;
+    if (testing) {
+      this.signalCount = 0;
+      this.lastSignal = null;
+    }
     this.publish();
   }
 
@@ -55,21 +73,36 @@ export class PresenterService {
   }
 
   getState(): PresenterState {
-    return { armed: this.armed, lastKey: this.lastKey };
+    const mode: PresenterMode = this.testing ? 'testing' : this.armed ? 'armed' : 'paused';
+    return {
+      armed: this.armed && !this.testing,
+      mode,
+      lastKey: this.lastKey,
+      lastSignal: this.lastSignal
+    };
   }
 
   private onKey(keyName: string): void {
     if (!this.running) return;
-    this.lastKey = keyName;
-    this.publish();
-    if (!this.armed) return;
     const command = mapPresenterKey(keyName);
+    this.lastKey = keyName;
+    this.signalCount += 1;
+    this.lastSignal = {
+      key: keyName,
+      command,
+      at: this.opts.clock.now(),
+      count: this.signalCount
+    };
+    this.publish();
+
+    if (this.testing || !this.armed) return;
     if (!command) return;
     if (!this.debouncer.accept(command)) return;
     this.opts.sink.broadcastCommand(command, 'usb');
   }
 
   private publish(): void {
-    this.opts.sink.setPresenterState(this.getState());
+    const state = this.getState();
+    this.opts.sink.setPresenterState({ armed: state.armed, lastKey: state.lastKey });
   }
 }

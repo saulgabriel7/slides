@@ -68,7 +68,7 @@ describe('PresenterService (B6)', () => {
     await service.start();
     capture.press('Period');
     expect(sent).toHaveLength(0);
-    expect(service.getState()).toEqual({ armed: false, lastKey: 'Period' });
+    expect(service.getState()).toMatchObject({ armed: false, mode: 'paused', lastKey: 'Period' });
     expect(states.at(-1)).toEqual({ armed: false, lastKey: 'Period' });
   });
 
@@ -115,5 +115,55 @@ describe('PresenterService (B6)', () => {
     await service.start();
     service.setArmed(true);
     expect(states.at(-1)?.armed).toBe(true);
+  });
+
+  describe('modo testing (diagnóstico local sem avançar telas)', () => {
+    it('em testing, captura qualquer tecla, informa ação mapeada e contador, mas faz ZERO broadcasts', async () => {
+      const { capture, sent, clock, service } = setup({ armed: true });
+      await service.start();
+      service.setTesting(true);
+      expect(service.getState().mode).toBe('testing');
+
+      clock.t = 2000;
+      capture.press('PageDown');
+      expect(sent).toHaveLength(0);
+      expect(service.getState().lastSignal).toEqual({
+        key: 'PageDown',
+        command: 'next',
+        at: 2000,
+        count: 1
+      });
+
+      clock.t = 2050;
+      capture.press('code:99');
+      expect(sent).toHaveLength(0);
+      expect(service.getState().lastSignal).toEqual({
+        key: 'code:99',
+        command: null,
+        at: 2050,
+        count: 2
+      });
+    });
+
+    it('ao encerrar testing, restaura o estado anterior (Armado ou Pausado)', async () => {
+      const { capture, sent, service } = setup({ armed: true });
+      await service.start();
+      service.setTesting(true);
+      expect(service.getState().mode).toBe('testing');
+      service.setTesting(false);
+      expect(service.getState().mode).toBe('armed');
+      expect(service.getState().armed).toBe(true);
+      capture.press('PageDown');
+      expect(sent).toHaveLength(1);
+    });
+
+    it('ao encerrar testing vindo de Pausado, volta para Pausado', async () => {
+      const { service } = setup({ armed: false });
+      await service.start();
+      service.setTesting(true);
+      service.setTesting(false);
+      expect(service.getState().mode).toBe('paused');
+      expect(service.getState().armed).toBe(false);
+    });
   });
 });

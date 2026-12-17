@@ -11,6 +11,7 @@ import { FileSettingsStore } from './adapters/settings-file';
 import { TrayController } from './adapters/tray';
 import { UdpDiscovery } from './adapters/udp-discovery';
 import { UiohookCapture } from './adapters/uiohook-capture';
+import { createUsbDeviceMonitor } from './adapters/usb-monitor';
 import { createWsConnection } from './adapters/ws-client';
 import { ModeController } from './core/mode-controller';
 import { startReceiverRuntime, type ReceiverRuntime } from './runtime/receiver-runtime';
@@ -24,8 +25,10 @@ export const WINDOW_SECURITY_PREFERENCES = {
 
 const ChooseModePayload = z.object({ mode: AppModeSchema, remember: z.boolean() });
 const ArmedPayload = z.object({ armed: z.boolean() });
+const TestingPayload = z.object({ testing: z.boolean() });
 const DebouncePayload = z.object({ ms: z.number().int().min(0).max(2000) });
 const SendCommandPayload = z.object({ command: SlideCommandSchema });
+const PreferredUsbPayload = z.object({ deviceId: z.string().max(32) });
 const ManualHostPayload = z.object({ host: z.string().max(128) });
 const StartMinimizedPayload = z.object({ value: z.boolean() });
 const TestKeyPayload = z.object({ key: SlideKeySchema });
@@ -152,6 +155,11 @@ function registerIpc(): void {
     serverRuntime?.setArmed(armed);
   });
 
+  ipcMain.handle(IPC.setTesting, (_e, raw: unknown) => {
+    const { testing } = TestingPayload.parse(raw);
+    serverRuntime?.setTesting(testing);
+  });
+
   ipcMain.handle(IPC.setDebounce, async (_e, raw: unknown) => {
     const { ms } = DebouncePayload.parse(raw);
     await modeController!.updateSettings({ debounceMs: ms });
@@ -162,6 +170,17 @@ function registerIpc(): void {
   ipcMain.handle(IPC.sendCommand, (_e, raw: unknown) => {
     const { command } = SendCommandPayload.parse(raw);
     serverRuntime?.sendCommand(command);
+  });
+
+  ipcMain.handle(IPC.refreshUsbDevices, async () => {
+    await serverRuntime?.refreshUsbDevices();
+  });
+
+  ipcMain.handle(IPC.setPreferredUsb, async (_e, raw: unknown) => {
+    const { deviceId } = PreferredUsbPayload.parse(raw);
+    await modeController!.updateSettings({ preferredUsbId: deviceId });
+    serverRuntime?.setPreferredUsb(deviceId);
+    broadcastView();
   });
 
   ipcMain.handle(IPC.setManualHost, async (_e, raw: unknown) => {
@@ -233,6 +252,7 @@ async function bootstrap(): Promise<void> {
         distDir,
         discovery: new UdpDiscovery(),
         capture: new UiohookCapture(),
+        usbMonitor: createUsbDeviceMonitor(),
         permission: permissionChecker,
         platform: process.platform,
         onView: (v) => {

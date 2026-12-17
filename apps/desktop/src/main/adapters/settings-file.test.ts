@@ -22,7 +22,15 @@ describe('FileSettingsStore (D8)', () => {
   it('save → load faz round-trip', async () => {
     const file = path.join(dir, 'settings.json');
     const store = new FileSettingsStore(file, 'MeuPC');
-    const s = { mode: 'receiver' as const, remember: true, debounceMs: 300, manualHost: '10.0.0.2', startMinimized: true, deviceName: 'Tela 2' };
+    const s = {
+      mode: 'receiver' as const,
+      remember: true,
+      debounceMs: 300,
+      manualHost: '10.0.0.2',
+      startMinimized: true,
+      deviceName: 'Tela 2',
+      preferredUsbId: '046d:c52b'
+    };
     await store.save(s);
     expect(await new FileSettingsStore(file, 'MeuPC').load()).toEqual(s);
   });

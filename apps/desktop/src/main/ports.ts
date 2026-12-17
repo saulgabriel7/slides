@@ -1,5 +1,5 @@
 import type { SlideKey } from '@slidehub/protocol';
-import type { PermissionInfo } from '../shared/types';
+import type { PermissionInfo, UsbDevice } from '../shared/types';
 import type { Settings } from './core/settings';
 
 /** Relógio injetável (testes usam relógio falso). */
@@ -70,3 +70,11 @@ export interface ClientConnection {
 }
 
 export type ConnectionFactory = (url: string) => ClientConnection;
+
+/** Monitor de receptores/dispositivos USB externos (sem shell: true). */
+export interface UsbDeviceMonitor {
+  list(): Promise<UsbDevice[]>;
+  start(onChange: (devices: UsbDevice[]) => void, intervalMs?: number): Promise<void>;
+  refresh(): Promise<UsbDevice[]>;
+  stop(): Promise<void>;
+}

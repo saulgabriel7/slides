@@ -10,7 +10,15 @@ describe('normalizeSettings', () => {
 
   it('preserva valores válidos', () => {
     const s = normalizeSettings(
-      { mode: 'receiver', remember: true, debounceMs: 400, manualHost: '10.0.0.2', startMinimized: true, deviceName: 'Tela 1' },
+      {
+        mode: 'receiver',
+        remember: true,
+        debounceMs: 400,
+        manualHost: '10.0.0.2',
+        startMinimized: true,
+        deviceName: 'Tela 1',
+        preferredUsbId: '046d:c52b'
+      },
       'x'
     );
     expect(s).toEqual({
@@ -19,7 +27,8 @@ describe('normalizeSettings', () => {
       debounceMs: 400,
       manualHost: '10.0.0.2',
       startMinimized: true,
-      deviceName: 'Tela 1'
+      deviceName: 'Tela 1',
+      preferredUsbId: '046d:c52b'
     });
   });
 
