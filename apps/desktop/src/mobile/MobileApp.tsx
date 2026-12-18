@@ -117,17 +117,25 @@ export function MobileApp() {
         : 'bg-[#737373]';
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-md flex-col justify-between bg-[#0a0a0a] p-4 text-[#fafafa] select-none">
+    <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-between bg-[#0a0a0a] p-4 text-[#fafafa] select-none">
       <header className="space-y-3">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <img src="./favicon.svg" alt="SlideHub" className="h-5 w-5 rounded-[5px]" />
             <span className="text-sm font-semibold tracking-[-0.025em] text-[#fafafa]">SlideHub</span>
           </div>
-          {lastSent && <span className="text-xs text-[#737373]">Último: {lastSent}</span>}
+          {lastSent && (
+            <span aria-live="polite" className="text-xs text-[#a3a3a3]">
+              Último: {lastSent}
+            </span>
+          )}
         </div>
 
-        <div className="flex items-center justify-center gap-2 rounded-[18px] border border-[#262626] bg-[#171717] px-3.5 py-2 text-xs font-medium text-[#e5e5e5] tabular-nums">
+        <div
+          role="status"
+          aria-live="polite"
+          className="flex items-center justify-center gap-2 rounded-[18px] border border-[#262626] bg-[#171717] px-3.5 py-2 text-xs font-medium text-[#e5e5e5] tabular-nums"
+        >
           <span className={`h-2 w-2 shrink-0 rounded-full ${statusDot}`} />
           <span>{statusText}</span>
         </div>
@@ -138,7 +146,7 @@ export function MobileApp() {
           type="button"
           disabled={!canSend}
           onClick={() => trigger('next', 'Próximo')}
-          className="flex flex-1 items-center justify-center gap-3 rounded-[24px] bg-white text-2xl font-semibold tracking-[-0.025em] text-[#0a0a0a] transition active:scale-[0.985] disabled:bg-[#171717] disabled:text-[#525252]"
+          className="flex flex-1 touch-manipulation items-center justify-center gap-3 rounded-[24px] bg-white text-2xl font-semibold tracking-[-0.025em] text-[#0a0a0a] transition active:scale-[0.985] disabled:bg-[#171717] disabled:text-[#525252]"
         >
           <span>Próximo</span>
           <ArrowRight className="h-6 w-6" />
@@ -149,7 +157,7 @@ export function MobileApp() {
             type="button"
             disabled={!canSend}
             onClick={() => trigger('prev', 'Anterior')}
-            className="flex h-24 items-center justify-center gap-2 rounded-[24px] border border-[#262626] bg-[#171717] text-base font-medium text-[#fafafa] transition active:scale-[0.985] disabled:border-[#1f1f1f] disabled:text-[#525252]"
+            className="flex h-24 touch-manipulation items-center justify-center gap-2 rounded-[24px] border border-[#262626] bg-[#171717] text-base font-medium text-[#fafafa] transition active:scale-[0.985] disabled:border-[#1f1f1f] disabled:text-[#525252]"
           >
             <ArrowLeft className="h-4 w-4" />
             <span>Anterior</span>
@@ -159,7 +167,7 @@ export function MobileApp() {
             type="button"
             disabled={!canSend}
             onClick={() => trigger('blackout', 'Tela Preta')}
-            className="flex h-24 items-center justify-center gap-2 rounded-[24px] border border-[#262626] bg-[#171717] text-base font-medium text-[#fafafa] transition active:scale-[0.985] disabled:border-[#1f1f1f] disabled:text-[#525252]"
+            className="flex h-24 touch-manipulation items-center justify-center gap-2 rounded-[24px] border border-[#262626] bg-[#171717] text-base font-medium text-[#fafafa] transition active:scale-[0.985] disabled:border-[#1f1f1f] disabled:text-[#525252]"
           >
             <EyeOff className="h-4 w-4" />
             <span>Tela preta</span>
@@ -175,20 +183,33 @@ export function MobileApp() {
             onPointerUp={onHoldEnd}
             onPointerLeave={onHoldEnd}
             onPointerCancel={onHoldEnd}
-            className="relative flex w-full items-center justify-center gap-2 overflow-hidden rounded-[18px] border border-[#262626] bg-[#171717] px-4 py-3.5 text-sm font-medium text-[#e5e5e5]"
+            onKeyDown={(e) => {
+              if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) {
+                e.preventDefault();
+                onHoldStart();
+              }
+            }}
+            onKeyUp={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                onHoldEnd();
+              }
+            }}
+            onBlur={onHoldEnd}
+            className="relative flex w-full touch-manipulation items-center justify-center gap-2 overflow-hidden rounded-[18px] border border-[#262626] bg-[#171717] px-4 py-3.5 text-sm font-medium text-[#e5e5e5]"
           >
             <span
               className="pointer-events-none absolute inset-y-0 left-0 bg-white/15 transition-[width] duration-75"
               style={{ width: `${Math.round(holdProgress * 100)}%` }}
             />
-            <Lock className="relative h-4 w-4 text-[#737373]" />
+            <Lock className="relative h-4 w-4 text-[#a3a3a3]" />
             <span className="relative">Segure 1 s para destravar</span>
           </button>
         ) : (
           <button
             type="button"
             onClick={onLockNow}
-            className="flex w-full items-center justify-center gap-2 rounded-[18px] border border-[#262626] bg-transparent px-4 py-3 text-xs font-medium text-[#a3a3a3] hover:bg-[#171717]"
+            className="flex w-full touch-manipulation items-center justify-center gap-2 rounded-[18px] border border-[#262626] bg-transparent px-4 py-3 text-xs font-medium text-[#a3a3a3] hover:bg-[#171717]"
           >
             <Unlock className="h-3.5 w-3.5" />
             <span>Destravado (trava em 10 s) · Travar agora</span>

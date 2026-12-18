@@ -26,6 +26,7 @@ export interface Settings {
   startMinimized: boolean;
   deviceName: string;
   preferredUsbId: string;
+  invertPresenter: boolean;
 }
 
 export interface PermissionInfo {
@@ -66,6 +67,7 @@ export interface ServerView {
   lastKey: string | null;
   lastSignal: PresenterSignal | null;
   debounceMs: number;
+  invertPresenter: boolean;
   usbDevices: UsbDevice[];
   preferredUsbId: string;
   permission: PermissionInfo;
@@ -101,6 +103,7 @@ export interface SlideHubBridge {
   setArmed(armed: boolean): Promise<void>;
   setTesting(testing: boolean): Promise<void>;
   setDebounce(ms: number): Promise<void>;
+  setInvertPresenter(invert: boolean): Promise<void>;
   sendCommand(command: SlideCommand): Promise<void>;
   refreshUsbDevices(): Promise<void>;
   setPreferredUsb(deviceId: string): Promise<void>;
@@ -120,6 +123,7 @@ export const IPC = {
   setArmed: 'slidehub:set-armed',
   setTesting: 'slidehub:set-testing',
   setDebounce: 'slidehub:set-debounce',
+  setInvertPresenter: 'slidehub:set-invert-presenter',
   sendCommand: 'slidehub:send-command',
   refreshUsbDevices: 'slidehub:refresh-usb',
   setPreferredUsb: 'slidehub:set-preferred-usb',

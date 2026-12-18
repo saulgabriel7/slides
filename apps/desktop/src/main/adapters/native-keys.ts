@@ -47,6 +47,11 @@ export const UIOHOOK_KEYCODE_TO_NAME: ReadonlyMap<number, string> = new Map([
   [3657, 'PageUp'],
   [57421, 'Right'],
   [57419, 'Left'],
+  [28, 'Enter'],
   [48, 'B'],
-  [52, 'Period']
+  [52, 'Period'],
+  // Teclas de diagnóstico (não mapeadas para comando, exibidas com nome legível em modo Testar)
+  [63, 'F5'],
+  [1, 'Escape'],
+  [15, 'Tab']
 ]);

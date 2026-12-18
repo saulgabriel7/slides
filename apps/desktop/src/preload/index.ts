@@ -9,6 +9,7 @@ const slidehubApi: SlideHubBridge = {
   setArmed: (armed) => ipcRenderer.invoke('slidehub:set-armed', { armed }),
   setTesting: (testing) => ipcRenderer.invoke('slidehub:set-testing', { testing }),
   setDebounce: (ms) => ipcRenderer.invoke('slidehub:set-debounce', { ms }),
+  setInvertPresenter: (invert) => ipcRenderer.invoke('slidehub:set-invert-presenter', { invert }),
   sendCommand: (command) => ipcRenderer.invoke('slidehub:send-command', { command }),
   refreshUsbDevices: () => ipcRenderer.invoke('slidehub:refresh-usb'),
   setPreferredUsb: (deviceId) => ipcRenderer.invoke('slidehub:set-preferred-usb', { deviceId }),

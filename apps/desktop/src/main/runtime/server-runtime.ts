@@ -30,6 +30,7 @@ export interface ServerRuntime extends ModeRuntime {
   setArmed(armed: boolean): void;
   setTesting(testing: boolean): void;
   setDebounce(ms: number): void;
+  setInvertPresenter(invert: boolean): void;
   sendCommand(command: SlideCommand): void;
   refreshUsbDevices(): Promise<void>;
   setPreferredUsb(deviceId: string): void;
@@ -48,9 +49,16 @@ export async function startServerRuntime(deps: ServerRuntimeDeps): Promise<Serve
     preferredPort: deps.preferredPort,
     portAttempts: deps.preferredPort === undefined ? 11 : 1
   });
-  const presenter = new PresenterService({ capture: deps.capture, sink: hub, clock, debounceMs: deps.settings.debounceMs });
+  const presenter = new PresenterService({
+    capture: deps.capture,
+    sink: hub,
+    clock,
+    debounceMs: deps.settings.debounceMs,
+    invert: deps.settings.invertPresenter
+  });
 
   let debounceMs = deps.settings.debounceMs;
+  let invertPresenter = deps.settings.invertPresenter;
   let preferredUsbId = deps.settings.preferredUsbId;
   let usbDevices: UsbDevice[] = [];
   let captureError: string | null = null;
@@ -88,6 +96,7 @@ export async function startServerRuntime(deps: ServerRuntimeDeps): Promise<Serve
         lastKey: state.lastKey,
         lastSignal: state.lastSignal,
         debounceMs,
+        invertPresenter,
         usbDevices,
         preferredUsbId,
         permission,
@@ -141,6 +150,11 @@ export async function startServerRuntime(deps: ServerRuntimeDeps): Promise<Serve
       setDebounce: (ms) => {
         debounceMs = ms;
         presenter.setDebounce(ms);
+        emit();
+      },
+      setInvertPresenter: (invert) => {
+        invertPresenter = invert;
+        presenter.setInvert(invert);
         emit();
       },
       sendCommand: (command) => {

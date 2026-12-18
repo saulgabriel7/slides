@@ -150,7 +150,7 @@ describe('E2E em processo: Servidor + 3 Receptores + mobile (H4)', () => {
     capture.press('PageDown');
     await wait(150);
     expect(injectors.every((i) => i.pressed.length === 0)).toBe(true);
-    expect(getView().lastKey).toBe('PageDown');
+    expect(getView().lastKey).toBe('PageDown → Próximo');
 
     server!.setArmed(true);
     capture.press('PageDown');

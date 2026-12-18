@@ -29,7 +29,8 @@ describe('FileSettingsStore (D8)', () => {
       manualHost: '10.0.0.2',
       startMinimized: true,
       deviceName: 'Tela 2',
-      preferredUsbId: '046d:c52b'
+      preferredUsbId: '046d:c52b',
+      invertPresenter: true
     };
     await store.save(s);
     expect(await new FileSettingsStore(file, 'MeuPC').load()).toEqual(s);

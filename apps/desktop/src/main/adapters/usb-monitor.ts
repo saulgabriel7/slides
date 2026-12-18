@@ -21,10 +21,16 @@ interface MacUsbNode {
   manufacturer?: unknown;
   Built_in_Device?: unknown;
   'Built-in_Device'?: unknown;
+  USBDeviceKeyVendorID?: unknown;
+  USBDeviceKeyProductID?: unknown;
+  USBDeviceKeyVendorName?: unknown;
+  USBKeyHardwareType?: unknown;
   _items?: unknown;
 }
 
-/** Parser puro da saída JSON de `system_profiler SPUSBDataType -json` (macOS). */
+const UNNAMED_DEVICE = /^unnamed\s+device$/i;
+
+/** Parser puro da saída JSON de `system_profiler` (`SPUSBDataType` e `SPUSBHostDataType`, macOS). */
 export function parseMacSystemProfilerUsb(jsonText: string): UsbDevice[] {
   if (!jsonText.trim()) return [];
   let parsed: unknown;
@@ -33,8 +39,12 @@ export function parseMacSystemProfilerUsb(jsonText: string): UsbDevice[] {
   } catch {
     return [];
   }
-  const roots = (parsed as { SPUSBDataType?: unknown })?.SPUSBDataType;
-  if (!Array.isArray(roots)) return [];
+  const obj = parsed as { SPUSBDataType?: unknown; SPUSBHostDataType?: unknown };
+  const roots: unknown[] = [
+    ...(Array.isArray(obj?.SPUSBHostDataType) ? obj.SPUSBHostDataType : []),
+    ...(Array.isArray(obj?.SPUSBDataType) ? obj.SPUSBDataType : [])
+  ];
+  if (roots.length === 0) return [];
 
   const found = new Map<string, UsbDevice>();
 
@@ -46,10 +56,20 @@ export function parseMacSystemProfilerUsb(jsonText: string): UsbDevice[] {
         walk(node._items);
       }
 
-      const name = typeof node._name === 'string' ? node._name.trim() : '';
-      const builtIn = node.Built_in_Device === 'Yes' || node['Built-in_Device'] === 'Yes';
-      const vendorId = normalizeHex4(node.vendor_id);
-      const productId = normalizeHex4(node.product_id);
+      const rawName = typeof node._name === 'string' ? node._name.trim() : '';
+      const rawManufacturer =
+        typeof node.manufacturer === 'string' && node.manufacturer.trim()
+          ? node.manufacturer.trim()
+          : typeof node.USBDeviceKeyVendorName === 'string' && node.USBDeviceKeyVendorName.trim()
+            ? node.USBDeviceKeyVendorName.trim()
+            : null;
+      const name = UNNAMED_DEVICE.test(rawName) && rawManufacturer ? rawManufacturer : rawName;
+      const builtIn =
+        node.Built_in_Device === 'Yes' ||
+        node['Built-in_Device'] === 'Yes' ||
+        node.USBKeyHardwareType === 'Built-in';
+      const vendorId = normalizeHex4(node.vendor_id ?? node.USBDeviceKeyVendorID);
+      const productId = normalizeHex4(node.product_id ?? node.USBDeviceKeyProductID);
       if (!name || builtIn || !vendorId || !productId) continue;
       if (HUB_OR_INTERNAL_NAME.test(name)) continue;
 
@@ -58,7 +78,7 @@ export function parseMacSystemProfilerUsb(jsonText: string): UsbDevice[] {
         found.set(id, {
           id,
           name,
-          manufacturer: typeof node.manufacturer === 'string' && node.manufacturer.trim() ? node.manufacturer.trim() : null,
+          manufacturer: rawManufacturer,
           vendorId,
           productId
         });
@@ -184,12 +204,26 @@ export class PollingUsbMonitor implements UsbDeviceMonitor {
   }
 }
 
-async function listMacUsb(): Promise<UsbDevice[]> {
-  const { stdout } = await execFileAsync('/usr/sbin/system_profiler', ['SPUSBDataType', '-json'], {
+let macHostDataTypeSupported = true;
+
+async function queryMacSystemProfiler(dataType: 'SPUSBHostDataType' | 'SPUSBDataType'): Promise<UsbDevice[]> {
+  const { stdout } = await execFileAsync('/usr/sbin/system_profiler', [dataType, '-json'], {
     timeout: 4000,
     maxBuffer: 2 * 1024 * 1024
   });
   return parseMacSystemProfilerUsb(stdout);
+}
+
+async function listMacUsb(): Promise<UsbDevice[]> {
+  if (macHostDataTypeSupported) {
+    try {
+      const hostDevices = await queryMacSystemProfiler('SPUSBHostDataType');
+      if (hostDevices.length > 0) return hostDevices;
+    } catch {
+      macHostDataTypeSupported = false;
+    }
+  }
+  return queryMacSystemProfiler('SPUSBDataType');
 }
 
 const WIN_USB_PS_SCRIPT =

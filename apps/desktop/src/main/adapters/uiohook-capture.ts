@@ -4,7 +4,7 @@ import { UIOHOOK_KEYCODE_TO_NAME } from './native-keys';
 
 /**
  * Captura global de teclas do passador USB via `uiohook-napi` (N-API pré-compilado).
- * Emite o nome mapeado (`PageDown`, `Right`, `PageUp`, `Left`, `B`, `Period`) ou `code:<n>`.
+ * Emite o nome mapeado (`PageDown`, `Right`, `Enter`, `PageUp`, `Left`, `B`, `Period`) ou `code:<n>`.
  */
 export class UiohookCapture implements PresenterCapture {
   private listener: ((e: UiohookKeyboardEvent) => void) | null = null;

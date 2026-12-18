@@ -55,13 +55,31 @@ describe('Hub — handshake', () => {
     expect(r.ofType('welcome')[0]).toMatchObject({ serverId: 'hub-1', protocolVersion: 1 });
   });
 
-  it('mobile com token inválido é rejeitado e desconectado (B3)', () => {
+  it('mobile com token inválido (mesmo tamanho ou tamanho diferente) é rejeitado e desconectado (B3, S4)', () => {
     const { hub } = setup();
-    const m = new FakeTransport('m1');
-    helloMobile(hub, m, 'errado');
-    expect(m.ofType('error')[0]?.code).toBe('unauthorized');
-    expect(m.closed).toBe(true);
-    expect(m.ofType('welcome')).toHaveLength(0);
+    const m1 = new FakeTransport('m1');
+    helloMobile(hub, m1, 'errado');
+    expect(m1.ofType('error')[0]?.code).toBe('unauthorized');
+    expect(m1.closed).toBe(true);
+    expect(m1.ofType('welcome')).toHaveLength(0);
+
+    const m2 = new FakeTransport('m2');
+    helloMobile(hub, m2, 'tok-secretX');
+    expect(m2.ofType('error')[0]?.code).toBe('unauthorized');
+    expect(m2.closed).toBe(true);
+  });
+
+  it('conexão sem hello por mais de 5 s é derrubada no tick (S2)', () => {
+    const { hub, clock } = setup();
+    const idle = new FakeTransport('idle-1');
+    hub.connect(idle);
+    clock.t += 4000;
+    hub.tick();
+    expect(idle.closed).toBe(false);
+
+    clock.t += 1500;
+    hub.tick();
+    expect(idle.closed).toBe(true);
   });
 
   it('mensagem inválida gera erro sem derrubar a conexão', () => {
@@ -224,15 +242,18 @@ describe('Hub — latência e saúde (B4, B5)', () => {
 });
 
 describe('Hub — status', () => {
-  it('envia status ao mobile com receptores, armado e última tecla', () => {
+  it('envia status ao mobile com receptores, armado e última tecla (sanitizando code: bruto — S1)', () => {
     const { hub } = setup();
     const m = new FakeTransport('m1');
     helloMobile(hub, m, TOKEN);
     helloReceiver(hub, new FakeTransport('s1'), 'tela-1');
-    hub.setPresenterState({ armed: true, lastKey: 'PageDown' });
+    hub.setPresenterState({ armed: true, lastKey: 'PageDown → Próximo' });
     const last = m.ofType('status').at(-1);
-    expect(last).toMatchObject({ armed: true, lastKey: 'PageDown' });
+    expect(last).toMatchObject({ armed: true, lastKey: 'PageDown → Próximo' });
     expect(last?.receivers).toHaveLength(1);
+
+    hub.setPresenterState({ armed: false, lastKey: 'code:5' });
+    expect(m.ofType('status').at(-1)?.lastKey).toBeNull();
   });
 
   it('notifica onChange em mudanças', () => {

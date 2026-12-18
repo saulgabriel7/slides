@@ -119,6 +119,7 @@ export function nextBackoff(attempt: number): number {
 const PRESENTER_KEY_TABLE: Readonly<Record<string, SlideCommand>> = {
   PageDown: 'next',
   Right: 'next',
+  Enter: 'next',
   PageUp: 'prev',
   Left: 'prev',
   B: 'blackout',

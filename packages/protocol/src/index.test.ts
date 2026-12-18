@@ -91,9 +91,10 @@ describe('@slidehub/protocol', () => {
   });
 
   describe('mapPresenterKey (A3)', () => {
-    it('mapeia PageDown e Right para next', () => {
+    it('mapeia PageDown, Right e Enter para next', () => {
       expect(mapPresenterKey('PageDown')).toBe('next');
       expect(mapPresenterKey('Right')).toBe('next');
+      expect(mapPresenterKey('Enter')).toBe('next');
     });
 
     it('mapeia PageUp e Left para prev', () => {
@@ -108,7 +109,7 @@ describe('@slidehub/protocol', () => {
 
     it('retorna null para teclas fora da tabela', () => {
       expect(mapPresenterKey('A')).toBeNull();
-      expect(mapPresenterKey('Enter')).toBeNull();
+      expect(mapPresenterKey('Escape')).toBeNull();
       expect(mapPresenterKey('')).toBeNull();
     });
   });

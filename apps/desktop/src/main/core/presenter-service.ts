@@ -20,6 +20,7 @@ export interface PresenterServiceOptions {
   sink: PresenterSink;
   clock: Clock;
   debounceMs: number;
+  invert?: boolean;
 }
 
 /**
@@ -30,6 +31,7 @@ export interface PresenterServiceOptions {
 export class PresenterService {
   private armed = false;
   private testing = false;
+  private invert = false;
   private lastKey: string | null = null;
   private lastSignal: PresenterSignal | null = null;
   private signalCount = 0;
@@ -37,6 +39,7 @@ export class PresenterService {
   private readonly debouncer: Debouncer;
 
   constructor(private readonly opts: PresenterServiceOptions) {
+    this.invert = opts.invert === true;
     this.debouncer = createDebouncer({ windowMs: opts.debounceMs, now: () => opts.clock.now() });
   }
 
@@ -72,6 +75,10 @@ export class PresenterService {
     this.debouncer.setWindow(ms);
   }
 
+  setInvert(invert: boolean): void {
+    this.invert = invert;
+  }
+
   getState(): PresenterState {
     const mode: PresenterMode = this.testing ? 'testing' : this.armed ? 'armed' : 'paused';
     return {
@@ -84,8 +91,14 @@ export class PresenterService {
 
   private onKey(keyName: string): void {
     if (!this.running) return;
-    const command = mapPresenterKey(keyName);
-    this.lastKey = keyName;
+    const rawCommand = mapPresenterKey(keyName);
+    const command: SlideCommand | null =
+      this.invert && rawCommand === 'next'
+        ? 'prev'
+        : this.invert && rawCommand === 'prev'
+          ? 'next'
+          : rawCommand;
+
     this.signalCount += 1;
     this.lastSignal = {
       key: keyName,
@@ -93,7 +106,14 @@ export class PresenterService {
       at: this.opts.clock.now(),
       count: this.signalCount
     };
-    this.publish();
+
+    if (command !== null) {
+      const actionLabel = command === 'next' ? 'Próximo' : command === 'prev' ? 'Anterior' : 'Tela preta';
+      this.lastKey = `${keyName} → ${actionLabel}`;
+      this.publish();
+    } else if (this.testing) {
+      this.publish();
+    }
 
     if (this.testing || !this.armed) return;
     if (!command) return;

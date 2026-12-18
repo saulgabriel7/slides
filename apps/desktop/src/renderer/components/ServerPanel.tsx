@@ -11,6 +11,7 @@ interface ServerPanelProps {
   onSetArmed: (armed: boolean) => void;
   onSetTesting: (testing: boolean) => void;
   onSetDebounce: (ms: number) => void;
+  onSetInvertPresenter: (invert: boolean) => void;
   onSendCommand: (command: SlideCommand) => void;
   onRefreshUsb: () => void;
   onSetPreferredUsb: (deviceId: string) => void;
@@ -47,6 +48,7 @@ export function ServerPanel({
   onSetArmed,
   onSetTesting,
   onSetDebounce,
+  onSetInvertPresenter,
   onSendCommand,
   onRefreshUsb,
   onSetPreferredUsb,
@@ -154,7 +156,7 @@ export function ServerPanel({
               <div className="mt-4 flex flex-col items-center justify-center rounded-[10px] bg-[#fafafa] px-4 py-8 text-center">
                 <div className="inline-flex items-center gap-2 rounded-[18px] border border-[#e5e5e5] bg-white px-3 py-1 text-xs font-medium text-[#171717]">
                   <span className="relative flex h-2 w-2">
-                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-500 opacity-60" />
+                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-500 opacity-60 motion-reduce:animate-none" />
                     <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
                   </span>
                   <span className="tabular-nums">Servidor no ar em {addressLabel}</span>
@@ -244,13 +246,16 @@ export function ServerPanel({
               </Button>
             </div>
 
-            <div className="mt-3.5 flex items-center justify-between gap-2 rounded-[10px] bg-[#fafafa] px-3 py-2 text-xs">
+            <div
+              aria-live="polite"
+              className="mt-3.5 flex items-center justify-between gap-2 rounded-[10px] bg-[#fafafa] px-3 py-2 text-xs"
+            >
               {server.lastDispatch ? (
                 <>
                   <div className="flex min-w-0 items-center gap-2">
                     <span
                       key={server.lastDispatch.seq}
-                      className="h-2 w-2 shrink-0 animate-ping rounded-full bg-emerald-500"
+                      className="h-2 w-2 shrink-0 animate-ping rounded-full bg-emerald-500 motion-reduce:animate-none"
                     />
                     <span className="font-medium text-[#0a0a0a]">
                       {formatAction(server.lastDispatch.command)}
@@ -275,7 +280,7 @@ export function ServerPanel({
         </div>
 
         {/* Coluna direita (~42%): Passador USB + Controle pelo celular (QR Code) */}
-        <div className="flex flex-col gap-4">
+        <div className="flex flex-col gap-3">
           <section className="card-blueprint">
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-2.5">
@@ -406,20 +411,38 @@ export function ServerPanel({
                   value={debounceInput}
                   onChange={(e) => setDebounceInput(e.target.value)}
                   onBlur={applyDebounce}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') applyDebounce();
+                  }}
                   className="h-7 w-16 rounded-[18px] bg-[#f5f5f5] px-2.5 text-center font-mono text-xs font-medium text-[#0a0a0a] tabular-nums focus:outline-2 focus:outline-[#0a0a0a]"
                 />
                 <span className="text-xs text-[#737373]">ms</span>
               </div>
             </div>
 
+            <div className="mt-2.5 flex items-center justify-between gap-2 text-xs">
+              <label htmlFor="invert-presenter-switch" className="cursor-pointer text-[#737373]">
+                Inverter avançar/voltar
+              </label>
+              <Switch
+                id="invert-presenter-switch"
+                aria-label="Inverter avançar e voltar do passador USB"
+                checked={server.invertPresenter}
+                onCheckedChange={onSetInvertPresenter}
+              />
+            </div>
+
             {isTesting ? (
-              <div className="mt-3 flex items-center justify-between gap-2 rounded-[10px] border border-[#e5e5e5] bg-[#fafafa] px-3 py-2 text-xs">
+              <div
+                aria-live="polite"
+                className="mt-3 flex items-center justify-between gap-2 rounded-[10px] border border-[#e5e5e5] bg-[#fafafa] px-3 py-2 text-xs"
+              >
                 {server.lastSignal ? (
                   <>
                     <div className="flex min-w-0 items-center gap-2">
                       <span
                         key={server.lastSignal.count}
-                        className="h-2 w-2 shrink-0 animate-ping rounded-full bg-[#0a0a0a]"
+                        className="h-2 w-2 shrink-0 animate-ping rounded-full bg-[#0a0a0a] motion-reduce:animate-none"
                       />
                       <span className="font-mono font-medium text-[#0a0a0a]">
                         {server.lastSignal.key}
@@ -476,7 +499,7 @@ export function ServerPanel({
                 <img
                   src={qrDataUri}
                   alt="QR Code do controle pelo celular"
-                  className="h-28 w-28"
+                  className="h-24 w-24 lg:h-28 lg:w-28"
                 />
               </div>
 

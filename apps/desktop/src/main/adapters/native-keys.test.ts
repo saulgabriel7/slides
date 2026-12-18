@@ -62,12 +62,16 @@ describe('assertInjectableKey (G4 — só Right/Left/B)', () => {
 });
 
 describe('UIOHOOK_KEYCODE_TO_NAME (passador)', () => {
-  it('traduz PageDown/PageUp/setas/B/ponto para os nomes do protocolo', () => {
+  it('traduz PageDown/PageUp/setas/Enter/B/ponto e teclas de diagnóstico (F5/Escape/Tab)', () => {
     expect(UIOHOOK_KEYCODE_TO_NAME.get(3665)).toBe('PageDown');
     expect(UIOHOOK_KEYCODE_TO_NAME.get(3657)).toBe('PageUp');
     expect(UIOHOOK_KEYCODE_TO_NAME.get(57421)).toBe('Right');
     expect(UIOHOOK_KEYCODE_TO_NAME.get(57419)).toBe('Left');
+    expect(UIOHOOK_KEYCODE_TO_NAME.get(28)).toBe('Enter');
     expect(UIOHOOK_KEYCODE_TO_NAME.get(48)).toBe('B');
     expect(UIOHOOK_KEYCODE_TO_NAME.get(52)).toBe('Period');
+    expect(UIOHOOK_KEYCODE_TO_NAME.get(63)).toBe('F5');
+    expect(UIOHOOK_KEYCODE_TO_NAME.get(1)).toBe('Escape');
+    expect(UIOHOOK_KEYCODE_TO_NAME.get(15)).toBe('Tab');
   });
 });

@@ -59,12 +59,12 @@ export function ReceiverPanel({
           <div className="flex items-center gap-3">
             {receiver.state === 'searching' && (
               <span className="relative flex h-2.5 w-2.5 shrink-0">
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-amber-500 opacity-60" />
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-amber-500 opacity-60 motion-reduce:animate-none" />
                 <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-amber-500" />
               </span>
             )}
             {receiver.state === 'connecting' && (
-              <span className="h-2.5 w-2.5 shrink-0 animate-pulse rounded-full bg-amber-500" />
+              <span className="h-2.5 w-2.5 shrink-0 animate-pulse rounded-full bg-amber-500 motion-reduce:animate-none" />
             )}
             {receiver.state === 'online' && (
               <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-emerald-500" />
@@ -117,11 +117,14 @@ export function ReceiverPanel({
         )}
 
         {receiver.lastCommand && (
-          <div className="mt-3 flex items-center justify-between gap-2 rounded-[10px] bg-[#fafafa] px-3 py-2 text-xs">
+          <div
+            aria-live="polite"
+            className="mt-3 flex items-center justify-between gap-2 rounded-[10px] bg-[#fafafa] px-3 py-2 text-xs"
+          >
             <div className="flex items-center gap-2">
               <span
                 key={receiver.lastCommand.at}
-                className="h-2 w-2 shrink-0 animate-ping rounded-full bg-emerald-500"
+                className="h-2 w-2 shrink-0 animate-ping rounded-full bg-emerald-500 motion-reduce:animate-none"
               />
               <span className="text-[#737373]">Último comando:</span>
               <span className="font-medium text-[#0a0a0a]">

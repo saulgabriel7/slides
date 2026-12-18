@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto';
+import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { AppModeSchema, SlideCommandSchema, SlideKeySchema } from '@slidehub/protocol';
-import { app, BrowserWindow, ipcMain } from 'electron';
+import { app, BrowserWindow, ipcMain, nativeImage, type NativeImage } from 'electron';
 import { z } from 'zod';
 import { IPC, type AppView, type ReceiverView, type ServerView } from '../shared/types';
 import { createKeyInjector } from './adapters/key-injector';
@@ -27,6 +28,7 @@ const ChooseModePayload = z.object({ mode: AppModeSchema, remember: z.boolean() 
 const ArmedPayload = z.object({ armed: z.boolean() });
 const TestingPayload = z.object({ testing: z.boolean() });
 const DebouncePayload = z.object({ ms: z.number().int().min(0).max(2000) });
+const InvertPresenterPayload = z.object({ invert: z.boolean() });
 const SendCommandPayload = z.object({ command: SlideCommandSchema });
 const PreferredUsbPayload = z.object({ deviceId: z.string().max(32) });
 const ManualHostPayload = z.object({ host: z.string().max(128) });
@@ -103,17 +105,53 @@ function showMainWindow(): void {
   mainWindow.focus();
 }
 
+function loadAppIcon(): NativeImage | undefined {
+  const candidates = [
+    path.join(__dirname, '../../build-resources/icon.png'),
+    path.join(__dirname, '../../dist/apple-touch-icon.png')
+  ];
+  for (const file of candidates) {
+    if (fs.existsSync(file)) {
+      const img = nativeImage.createFromPath(file);
+      if (!img.isEmpty()) return img;
+    }
+  }
+  return undefined;
+}
+
+function isAllowedNavigationUrl(url: string, devUrl?: string): boolean {
+  if (url.startsWith('file://')) return true;
+  if (devUrl) {
+    try {
+      return new URL(url).origin === new URL(devUrl).origin;
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
 function createMainWindow(): BrowserWindow {
+  const appIcon = loadAppIcon();
   const win = new BrowserWindow({
     width: 980,
     height: 680,
     minWidth: 760,
     minHeight: 540,
     show: false,
-    backgroundColor: '#09090b',
+    backgroundColor: '#f5f5f5',
+    ...(appIcon ? { icon: appIcon } : {}),
     webPreferences: {
       ...WINDOW_SECURITY_PREFERENCES,
       preload: path.join(__dirname, '../preload/index.js')
+    }
+  });
+
+  const devUrl = process.env.VITE_DEV_SERVER_URL;
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  win.webContents.on('will-navigate', (event, url) => {
+    if (!isAllowedNavigationUrl(url, devUrl)) {
+      event.preventDefault();
     }
   });
 
@@ -124,7 +162,6 @@ function createMainWindow(): BrowserWindow {
     }
   });
 
-  const devUrl = process.env.VITE_DEV_SERVER_URL;
   if (devUrl) {
     void win.loadURL(devUrl);
   } else {
@@ -164,6 +201,13 @@ function registerIpc(): void {
     const { ms } = DebouncePayload.parse(raw);
     await modeController!.updateSettings({ debounceMs: ms });
     serverRuntime?.setDebounce(ms);
+    broadcastView();
+  });
+
+  ipcMain.handle(IPC.setInvertPresenter, async (_e, raw: unknown) => {
+    const { invert } = InvertPresenterPayload.parse(raw);
+    await modeController!.updateSettings({ invertPresenter: invert });
+    serverRuntime?.setInvertPresenter(invert);
     broadcastView();
   });
 
@@ -224,6 +268,12 @@ function registerIpc(): void {
 }
 
 async function bootstrap(): Promise<void> {
+  app.setName('SlideHub');
+  if (process.platform === 'darwin' && app.dock) {
+    const dockIcon = loadAppIcon();
+    if (dockIcon) app.dock.setIcon(dockIcon);
+  }
+
   const settingsPath = path.join(app.getPath('userData'), 'settings.json');
   const distDir = path.join(__dirname, '../../dist');
   const store = new FileSettingsStore(settingsPath, os.hostname());

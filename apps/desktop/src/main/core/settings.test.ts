@@ -17,7 +17,8 @@ describe('normalizeSettings', () => {
         manualHost: '10.0.0.2',
         startMinimized: true,
         deviceName: 'Tela 1',
-        preferredUsbId: '046d:c52b'
+        preferredUsbId: '046d:c52b',
+        invertPresenter: true
       },
       'x'
     );
@@ -28,7 +29,8 @@ describe('normalizeSettings', () => {
       manualHost: '10.0.0.2',
       startMinimized: true,
       deviceName: 'Tela 1',
-      preferredUsbId: '046d:c52b'
+      preferredUsbId: '046d:c52b',
+      invertPresenter: true
     });
   });
 

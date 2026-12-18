@@ -9,7 +9,8 @@ export const DEFAULT_SETTINGS: Settings = {
   manualHost: '',
   startMinimized: false,
   deviceName: '',
-  preferredUsbId: ''
+  preferredUsbId: '',
+  invertPresenter: false
 };
 
 const MAX_DEBOUNCE_MS = 2000;
@@ -30,6 +31,7 @@ export function normalizeSettings(raw: unknown, fallbackDeviceName: string): Set
   const startMinimized = r.startMinimized === true;
   const name = typeof r.deviceName === 'string' ? r.deviceName.trim().slice(0, 64) : '';
   const preferredUsbId = typeof r.preferredUsbId === 'string' ? r.preferredUsbId.trim().slice(0, 32) : '';
+  const invertPresenter = r.invertPresenter === true;
 
   return {
     mode,
@@ -38,6 +40,7 @@ export function normalizeSettings(raw: unknown, fallbackDeviceName: string): Set
     manualHost,
     startMinimized,
     deviceName: name || fallbackDeviceName,
-    preferredUsbId
+    preferredUsbId,
+    invertPresenter
   };
 }

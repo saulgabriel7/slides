@@ -93,6 +93,7 @@ export function App() {
           onSetArmed={(armed) => void bridge.setArmed(armed)}
           onSetTesting={(testing) => void bridge.setTesting(testing)}
           onSetDebounce={(ms) => void bridge.setDebounce(ms)}
+          onSetInvertPresenter={(invert) => void bridge.setInvertPresenter(invert)}
           onSendCommand={(command) => void bridge.sendCommand(command)}
           onRefreshUsb={() => void bridge.refreshUsbDevices()}
           onSetPreferredUsb={(deviceId) => void bridge.setPreferredUsb(deviceId)}

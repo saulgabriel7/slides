@@ -53,6 +53,53 @@ describe('parseMacSystemProfilerUsb', () => {
     expect(parseMacSystemProfilerUsb('not json')).toEqual([]);
     expect(parseMacSystemProfilerUsb('{}')).toEqual([]);
   });
+
+  it('extrai dispositivos de SPUSBHostDataType (macOS 26+), filtra Built-in/hubs e usa VendorName para Unnamed Device', () => {
+    const sample = JSON.stringify({
+      SPUSBHostDataType: [
+        {
+          _name: 'USB 3.1 Bus',
+          USBKeyHardwareType: 'Built-in',
+          _items: [
+            {
+              _name: 'USB2.0 Hub',
+              USBDeviceKeyVendorID: '0x05ac',
+              USBDeviceKeyProductID: '0x8015',
+              USBDeviceKeyVendorName: 'Apple',
+              USBKeyHardwareType: 'Built-in',
+              _items: [
+                {
+                  _name: 'USB2.0 HUB',
+                  USBDeviceKeyVendorID: '0x214b',
+                  USBDeviceKeyProductID: '0x7250',
+                  USBKeyHardwareType: 'Removable',
+                  _items: [
+                    {
+                      _name: 'Unnamed Device',
+                      USBDeviceKeyVendorID: '0x04f3',
+                      USBDeviceKeyProductID: '0x1812',
+                      USBDeviceKeyVendorName: 'Wireless Presenter',
+                      USBKeyHardwareType: 'Removable'
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    });
+
+    expect(parseMacSystemProfilerUsb(sample)).toEqual([
+      {
+        id: '04f3:1812',
+        name: 'Wireless Presenter',
+        manufacturer: 'Wireless Presenter',
+        vendorId: '04f3',
+        productId: '1812'
+      }
+    ]);
+  });
 });
 
 describe('parseWindowsPnpUsb', () => {

@@ -1,3 +1,4 @@
+import { timingSafeEqual } from 'node:crypto';
 import {
   PROTOCOL_VERSION,
   parseClientMessage,
@@ -14,9 +15,19 @@ import type { Clock, Transport } from '../ports';
 
 const MAX_LATENCY_SAMPLES = 5;
 const DEFAULT_MAX_MISSED = 3;
+const HELLO_TIMEOUT_MS = 5000;
+
+function safeTokenEquals(a: string | undefined, b: string): boolean {
+  if (typeof a !== 'string') return false;
+  const bufA = Buffer.from(a, 'utf8');
+  const bufB = Buffer.from(b, 'utf8');
+  if (bufA.byteLength !== bufB.byteLength) return false;
+  return timingSafeEqual(bufA, bufB);
+}
 
 interface ClientState {
   transport: Transport;
+  connectedAt: number;
   role: ClientRole | null;
   clientId: string | null;
   name: string;
@@ -69,6 +80,7 @@ export class Hub {
   connect(transport: Transport): void {
     this.clients.set(transport.id, {
       transport,
+      connectedAt: this.opts.clock.now(),
       role: null,
       clientId: null,
       name: '',
@@ -145,7 +157,10 @@ export class Hub {
     const now = this.opts.clock.now();
     const ping = this.encode({ type: 'ping', ts: now });
     for (const client of [...this.clients.values()]) {
-      if (client.role === null) continue;
+      if (client.role === null) {
+        if (now - client.connectedAt >= HELLO_TIMEOUT_MS) this.drop(client);
+        continue;
+      }
       if (client.awaitingPong) client.missed++;
       if (client.missed >= this.maxMissed) {
         this.drop(client);
@@ -162,7 +177,8 @@ export class Hub {
   }
 
   setPresenterState(state: { armed: boolean; lastKey: string | null }): void {
-    this.presenter = { ...state };
+    const safeLastKey = state.lastKey?.startsWith('code:') ? null : state.lastKey;
+    this.presenter = { armed: state.armed, lastKey: safeLastKey };
     this.afterChange();
   }
 
@@ -218,7 +234,7 @@ export class Hub {
   }
 
   private handleHello(client: ClientState, msg: Extract<ClientMessage, { type: 'hello' }>): void {
-    if (msg.role === 'mobile' && msg.token !== this.opts.token) {
+    if (msg.role === 'mobile' && !safeTokenEquals(msg.token, this.opts.token)) {
       this.sendError(client, 'unauthorized', 'Token inválido. Escaneie o QR Code novamente.');
       this.clients.delete(client.transport.id);
       client.transport.close();

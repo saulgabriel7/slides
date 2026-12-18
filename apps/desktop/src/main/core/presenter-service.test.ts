@@ -63,21 +63,24 @@ describe('PresenterService (B6)', () => {
     ]);
   });
 
-  it('Pausado: ponto (Period) fica livre, mas a última tecla é registrada', async () => {
+  it('Pausado: ponto (Period) fica livre, mas a última tecla mapeada é registrada em formato amigável', async () => {
     const { capture, sent, states, service } = setup();
     await service.start();
     capture.press('Period');
     expect(sent).toHaveLength(0);
-    expect(service.getState()).toMatchObject({ armed: false, mode: 'paused', lastKey: 'Period' });
-    expect(states.at(-1)).toEqual({ armed: false, lastKey: 'Period' });
+    expect(service.getState()).toMatchObject({ armed: false, mode: 'paused', lastKey: 'Period → Tela preta' });
+    expect(states.at(-1)).toEqual({ armed: false, lastKey: 'Period → Tela preta' });
   });
 
-  it('teclas fora da tabela atualizam lastKey mas nunca disparam', async () => {
-    const { capture, sent, service } = setup({ armed: true });
+  it('teclas fora da tabela (ex.: code:57, F5) NUNCA atualizam lastKey nem publicam estado fora de testing', async () => {
+    const { capture, sent, states, service } = setup({ armed: true });
     await service.start();
+    const statesBefore = states.length;
     capture.press('code:57');
+    capture.press('F5');
     expect(sent).toHaveLength(0);
-    expect(service.getState().lastKey).toBe('code:57');
+    expect(service.getState().lastKey).toBeNull();
+    expect(states).toHaveLength(statesBefore);
   });
 
   it('debounce de 250 ms descarta repetição do mesmo comando', async () => {
@@ -137,6 +140,7 @@ describe('PresenterService (B6)', () => {
       clock.t = 2050;
       capture.press('code:99');
       expect(sent).toHaveLength(0);
+      expect(service.getState().lastKey).toBe('PageDown → Próximo');
       expect(service.getState().lastSignal).toEqual({
         key: 'code:99',
         command: null,
@@ -164,6 +168,34 @@ describe('PresenterService (B6)', () => {
       service.setTesting(false);
       expect(service.getState().mode).toBe('paused');
       expect(service.getState().armed).toBe(false);
+    });
+  });
+
+  describe('invert (inverter avançar/voltar)', () => {
+    it('quando ativo, inverte next ↔ prev e mantém blackout inalterado (em broadcast e em testing)', async () => {
+      const { capture, sent, clock, service } = setup({ armed: true });
+      await service.start();
+      service.setInvert(true);
+
+      for (const k of ['PageDown', 'PageUp', 'Right', 'Left', 'B']) {
+        capture.press(k);
+        clock.t += 300;
+      }
+      expect(sent).toEqual([
+        { command: 'prev', source: 'usb' },
+        { command: 'next', source: 'usb' },
+        { command: 'prev', source: 'usb' },
+        { command: 'next', source: 'usb' },
+        { command: 'blackout', source: 'usb' }
+      ]);
+
+      service.setTesting(true);
+      capture.press('PageUp');
+      expect(service.getState().lastSignal?.command).toBe('next');
+
+      service.setInvert(false);
+      capture.press('PageUp');
+      expect(service.getState().lastSignal?.command).toBe('prev');
     });
   });
 });
