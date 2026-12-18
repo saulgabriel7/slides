@@ -12,6 +12,7 @@ interface ServerPanelProps {
   onSetTesting: (testing: boolean) => void;
   onSetDebounce: (ms: number) => void;
   onSetInvertPresenter: (invert: boolean) => void;
+  onSetPreviewEnabled: (enabled: boolean) => void;
   onSendCommand: (command: SlideCommand) => void;
   onRefreshUsb: () => void;
   onSetPreferredUsb: (deviceId: string) => void;
@@ -49,6 +50,7 @@ export function ServerPanel({
   onSetTesting,
   onSetDebounce,
   onSetInvertPresenter,
+  onSetPreviewEnabled,
   onSendCommand,
   onRefreshUsb,
   onSetPreferredUsb,
@@ -149,6 +151,19 @@ export function ServerPanel({
                   />
                   {server.udpDiscoveryActive ? 'UDP ativo' : 'UDP indisponível'}
                 </span>
+
+                <label
+                  htmlFor="server-preview-switch"
+                  className="ml-1 inline-flex cursor-pointer items-center gap-1.5 text-xs font-medium text-[#737373]"
+                >
+                  <span>Preview</span>
+                  <Switch
+                    id="server-preview-switch"
+                    aria-label="Ativar preview ao vivo das telas"
+                    checked={server.previewEnabled}
+                    onCheckedChange={onSetPreviewEnabled}
+                  />
+                </label>
               </div>
             </div>
 
@@ -164,6 +179,62 @@ export function ServerPanel({
                 <p className="mt-2.5 max-w-xs text-xs text-[#737373]">
                   Aguardando receptores na mesma rede. Abra o SlideHub no modo Receptor nos outros computadores.
                 </p>
+              </div>
+            ) : server.previewEnabled ? (
+              <div
+                className={`mt-3 grid gap-2.5 ${
+                  server.receivers.length > 1 ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1'
+                }`}
+              >
+                {server.receivers.map((r) => {
+                  const osLabel = formatPlatform(r.platform);
+                  const frame = server.previews[r.id];
+                  return (
+                    <div
+                      key={r.id}
+                      className="flex flex-col gap-2 rounded-[10px] border border-[#e5e5e5] bg-[#fafafa] p-2.5"
+                    >
+                      {r.state === 'online' && frame && frame.jpegBase64 && !frame.permissionMissing ? (
+                        <img
+                          src={`data:image/jpeg;base64,${frame.jpegBase64}`}
+                          alt={`Preview de ${r.name}`}
+                          className="aspect-video w-full rounded-[10px] border border-[#e5e5e5] bg-[#f5f5f5] object-cover"
+                        />
+                      ) : (
+                        <div className="flex aspect-video w-full items-center justify-center rounded-[10px] border border-[#e5e5e5] bg-[#f5f5f5] px-3 text-center text-[11px] text-[#737373]">
+                          {r.state !== 'online'
+                            ? 'Tela offline'
+                            : frame?.permissionMissing
+                              ? 'Ative Gravação de Tela no Mac Receptor'
+                              : 'Aguardando preview...'}
+                        </div>
+                      )}
+
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex min-w-0 items-center gap-2">
+                          <span
+                            className={`h-2 w-2 shrink-0 rounded-full ${
+                              r.state === 'online' ? 'bg-emerald-500' : 'bg-[#e7000b]'
+                            }`}
+                          />
+                          <span className="truncate text-xs font-medium text-[#0a0a0a]">{r.name}</span>
+                          {osLabel && (
+                            <span className="rounded-[18px] bg-white px-2 py-0.5 text-[10px] font-medium text-[#737373]">
+                              {osLabel}
+                            </span>
+                          )}
+                        </div>
+                        <span className="shrink-0 font-mono text-[11px] text-[#737373] tabular-nums">
+                          {r.state === 'online'
+                            ? r.latencyMs !== null
+                              ? `${r.latencyMs} ms`
+                              : 'medindo...'
+                            : 'offline'}
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             ) : (
               <ul className="mt-3 divide-y divide-[#e5e5e5]">

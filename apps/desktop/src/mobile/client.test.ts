@@ -172,4 +172,35 @@ describe('MobileClient (E5)', () => {
     timers.advance(60_000);
     expect(sockets).toHaveLength(1);
   });
+
+  it('preview: começa desligado, envia preview-subscribe ao ativar/desativar, armazena preview-update e reassina ao reconectar', () => {
+    const { client, last, timers } = setup();
+    client.connect();
+    last()?.open();
+    last()?.receive({ type: 'welcome', protocolVersion: 1, serverId: 'hub' });
+    expect(client.getSnapshot().previewEnabled).toBe(false);
+
+    client.setPreviewEnabled(true);
+    expect(last()?.sent.at(-1)).toEqual({ type: 'preview-subscribe', enabled: true });
+
+    last()?.receive({
+      type: 'preview-update',
+      receiverId: 'tela-1',
+      name: 'Tela 1',
+      jpegBase64: 'b64',
+      capturedAt: 9000
+    });
+    expect(client.getSnapshot().previews['tela-1']?.jpegBase64).toBe('b64');
+
+    // Reconexão mantém a assinatura ativa
+    last()?.drop();
+    timers.advance(500);
+    last()?.open();
+    last()?.receive({ type: 'welcome', protocolVersion: 1, serverId: 'hub' });
+    expect(last()?.sent.at(-1)).toEqual({ type: 'preview-subscribe', enabled: true });
+
+    client.setPreviewEnabled(false);
+    expect(last()?.sent.at(-1)).toEqual({ type: 'preview-subscribe', enabled: false });
+    expect(client.getSnapshot().previews).toEqual({});
+  });
 });

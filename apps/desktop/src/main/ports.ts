@@ -1,5 +1,5 @@
 import type { SlideKey } from '@slidehub/protocol';
-import type { PermissionInfo, UsbDevice } from '../shared/types';
+import type { DisplayInfo, PermissionInfo, UsbDevice } from '../shared/types';
 import type { Settings } from './core/settings';
 
 /** Relógio injetável (testes usam relógio falso). */
@@ -77,4 +77,19 @@ export interface UsbDeviceMonitor {
   start(onChange: (devices: UsbDevice[]) => void, intervalMs?: number): Promise<void>;
   refresh(): Promise<UsbDevice[]>;
   stop(): Promise<void>;
+}
+
+export interface CapturedFrame {
+  jpegBase64: string;
+  width: number;
+  height: number;
+  capturedAt: number;
+  displayLabel?: string;
+  permissionMissing?: boolean;
+}
+
+/** Captura leve de miniatura JPEG da tela no Receptor (sob demanda). */
+export interface ScreenCapture {
+  listDisplays(): DisplayInfo[];
+  captureJpeg(displayId?: string): Promise<CapturedFrame | null>;
 }

@@ -1,5 +1,5 @@
 import type { SlideCommand } from '@slidehub/protocol';
-import { ArrowLeft, ArrowRight, EyeOff, Lock, Unlock } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Eye, EyeOff, Lock, Unlock } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { MobileClient, createBrowserSocket, type MobileSnapshot } from './client';
 import { createLock } from './lock';
@@ -32,8 +32,12 @@ export function MobileApp() {
     state: 'connecting',
     receiversOnline: 0,
     receiversTotal: 0,
-    armed: false
+    receivers: [],
+    armed: false,
+    previewEnabled: false,
+    previews: {}
   });
+  const [selectedReceiverId, setSelectedReceiverId] = useState<string>('');
   const [locked, setLocked] = useState(true);
   const [holdProgress, setHoldProgress] = useState(0);
   const [lastSent, setLastSent] = useState<string | null>(null);
@@ -100,6 +104,17 @@ export function MobileApp() {
 
   const canSend = snapshot.state === 'online' && !locked;
 
+  const togglePreview = () => {
+    clientRef.current?.setPreviewEnabled(!snapshot.previewEnabled);
+  };
+
+  const activeReceiver =
+    snapshot.receivers.find((r) => r.id === selectedReceiverId) ??
+    snapshot.receivers.find((r) => r.state === 'online') ??
+    snapshot.receivers[0] ??
+    null;
+  const activePreview = activeReceiver ? snapshot.previews[activeReceiver.id] : undefined;
+
   const statusText =
     snapshot.state === 'online'
       ? `${snapshot.receiversOnline}/${Math.max(3, snapshot.receiversTotal)} telas conectadas`
@@ -118,17 +133,32 @@ export function MobileApp() {
 
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-between bg-[#0a0a0a] p-4 text-[#fafafa] select-none">
-      <header className="space-y-3">
-        <div className="flex items-center justify-between">
+      <header className="space-y-2.5">
+        <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <img src="./favicon.svg" alt="SlideHub" className="h-5 w-5 rounded-[5px]" />
             <span className="text-sm font-semibold tracking-[-0.025em] text-[#fafafa]">SlideHub</span>
           </div>
-          {lastSent && (
-            <span aria-live="polite" className="text-xs text-[#a3a3a3]">
-              Último: {lastSent}
-            </span>
-          )}
+          <div className="flex items-center gap-2">
+            {lastSent && (
+              <span aria-live="polite" className="text-xs text-[#a3a3a3]">
+                Último: {lastSent}
+              </span>
+            )}
+            <button
+              type="button"
+              aria-pressed={snapshot.previewEnabled}
+              onClick={togglePreview}
+              className={`inline-flex touch-manipulation items-center gap-1.5 rounded-[18px] border px-2.5 py-1 text-xs font-medium transition ${
+                snapshot.previewEnabled
+                  ? 'border-white bg-white text-[#0a0a0a]'
+                  : 'border-[#262626] bg-[#171717] text-[#e5e5e5]'
+              }`}
+            >
+              <Eye className="h-3.5 w-3.5" />
+              <span>Preview</span>
+            </button>
+          </div>
         </div>
 
         <div
@@ -139,6 +169,60 @@ export function MobileApp() {
           <span className={`h-2 w-2 shrink-0 rounded-full ${statusDot}`} />
           <span>{statusText}</span>
         </div>
+
+        {snapshot.previewEnabled && (
+          <div className="space-y-2">
+            {snapshot.receivers.length > 1 && (
+              <div className="flex items-center gap-1.5 overflow-x-auto">
+                {snapshot.receivers.map((r) => {
+                  const selected = activeReceiver?.id === r.id;
+                  return (
+                    <button
+                      key={r.id}
+                      type="button"
+                      onClick={() => setSelectedReceiverId(r.id)}
+                      className={`inline-flex shrink-0 touch-manipulation items-center gap-1.5 rounded-[18px] border px-2.5 py-1 text-[11px] font-medium ${
+                        selected
+                          ? 'border-white bg-white text-[#0a0a0a]'
+                          : 'border-[#262626] bg-[#171717] text-[#a3a3a3]'
+                      }`}
+                    >
+                      <span
+                        className={`h-1.5 w-1.5 rounded-full ${
+                          r.state === 'online' ? 'bg-emerald-500' : 'bg-[#e7000b]'
+                        }`}
+                      />
+                      <span className="max-w-[96px] truncate">{r.name}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            <div className="mx-auto flex aspect-video max-h-36 w-full items-center justify-center overflow-hidden rounded-[18px] border border-[#262626] bg-[#171717]">
+              {activeReceiver?.state === 'online' &&
+              activePreview &&
+              activePreview.jpegBase64 &&
+              !activePreview.permissionMissing ? (
+                <img
+                  src={`data:image/jpeg;base64,${activePreview.jpegBase64}`}
+                  alt={`Preview de ${activeReceiver.name}`}
+                  className="h-full w-full object-cover"
+                />
+              ) : (
+                <span className="px-3 text-center text-xs text-[#a3a3a3]">
+                  {!activeReceiver
+                    ? 'Nenhuma tela conectada'
+                    : activeReceiver.state !== 'online'
+                      ? `${activeReceiver.name} offline`
+                      : activePreview?.permissionMissing
+                        ? 'Ative Gravação de Tela no Mac Receptor'
+                        : 'Aguardando preview...'}
+                </span>
+              )}
+            </div>
+          </div>
+        )}
       </header>
 
       <section className="my-4 flex flex-1 flex-col gap-3">

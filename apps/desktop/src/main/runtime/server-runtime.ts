@@ -31,6 +31,7 @@ export interface ServerRuntime extends ModeRuntime {
   setTesting(testing: boolean): void;
   setDebounce(ms: number): void;
   setInvertPresenter(invert: boolean): void;
+  setPreviewEnabled(enabled: boolean): void;
   sendCommand(command: SlideCommand): void;
   refreshUsbDevices(): Promise<void>;
   setPreferredUsb(deviceId: string): void;
@@ -97,6 +98,8 @@ export async function startServerRuntime(deps: ServerRuntimeDeps): Promise<Serve
         lastSignal: state.lastSignal,
         debounceMs,
         invertPresenter,
+        previewEnabled: hub.isDesktopPreviewEnabled(),
+        previews: hub.getPreviews(),
         usbDevices,
         preferredUsbId,
         permission,
@@ -156,6 +159,9 @@ export async function startServerRuntime(deps: ServerRuntimeDeps): Promise<Serve
         invertPresenter = invert;
         presenter.setInvert(invert);
         emit();
+      },
+      setPreviewEnabled: (enabled) => {
+        hub.setDesktopPreviewEnabled(enabled);
       },
       sendCommand: (command) => {
         hub.broadcastCommand(command, 'desktop');

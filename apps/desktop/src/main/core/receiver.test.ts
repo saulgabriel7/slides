@@ -1,6 +1,15 @@
 import type { SlideKey } from '@slidehub/protocol';
 import { describe, expect, it } from 'vitest';
-import type { ClientConnection, DiscoveredHub, KeyInjector, LanDiscovery, Timers } from '../ports';
+import type { DisplayInfo } from '../../shared/types';
+import type {
+  CapturedFrame,
+  ClientConnection,
+  DiscoveredHub,
+  KeyInjector,
+  LanDiscovery,
+  ScreenCapture,
+  Timers
+} from '../ports';
 import { ReceiverController, type ReceiverSnapshot } from './receiver';
 
 class FakeConnection implements ClientConnection {
@@ -84,7 +93,7 @@ class FakeTimers implements Timers {
   }
 }
 
-function setup(opts: { manualHost?: string } = {}) {
+function setup(opts: { manualHost?: string; screenCapture?: ScreenCapture } = {}) {
   const connections: FakeConnection[] = [];
   const pressed: SlideKey[] = [];
   const snapshots: ReceiverSnapshot[] = [];
@@ -105,6 +114,7 @@ function setup(opts: { manualHost?: string } = {}) {
     discovery,
     injector,
     timers,
+    screenCapture: opts.screenCapture,
     connect: (url) => {
       const c = new FakeConnection(url);
       connections.push(c);
@@ -392,5 +402,101 @@ describe('ReceiverController — watchdog de rede oscilando (C1)', () => {
     timers.advance(6000);
     timers.advance(500);
     expect(connections).toHaveLength(2);
+  });
+});
+
+describe('ReceiverController — preview sob demanda', () => {
+  it('prefere monitor externo por padrão, captura ao ativar, a cada intervalMs e 250ms pós-comando, e zera ao desligar', async () => {
+    const displays: DisplayInfo[] = [
+      { id: '1', label: 'Tela 1', isPrimary: true, width: 1440, height: 900 },
+      { id: '2', label: 'Tela 2 (Externa)', isPrimary: false, width: 1920, height: 1080 }
+    ];
+    const requestedDisplays: Array<string | undefined> = [];
+    let count = 0;
+    const screenCapture: ScreenCapture = {
+      listDisplays: () => displays,
+      async captureJpeg(displayId): Promise<CapturedFrame> {
+        requestedDisplays.push(displayId);
+        count++;
+        return {
+          jpegBase64: `img-${count}`,
+          width: 480,
+          height: 270,
+          capturedAt: 1000 + count,
+          displayLabel: 'Tela 2 (Externa)'
+        };
+      }
+    };
+
+    const { controller, pressed, last, timers, goOnline, flush } = setup({ screenCapture });
+    await goOnline();
+    expect(controller.getSnapshot().selectedDisplayId).toBe('2');
+    expect(controller.getSnapshot().previewActive).toBe(false);
+
+    // Ativa preview -> captura imediata
+    last()?.receive({ type: 'preview-config', enabled: true, intervalMs: 2000 });
+    await flush();
+    expect(controller.getSnapshot().previewActive).toBe(true);
+    expect(requestedDisplays).toEqual(['2']);
+    expect(last()?.sent.filter((m) => m.type === 'preview-frame')).toHaveLength(1);
+
+    // Comando de slide -> injeta tecla na hora e agenda captura pós-comando em 250ms
+    last()?.receive({ type: 'command', command: 'next', seq: 1, issuedAt: 1200 });
+    await flush();
+    expect(pressed).toEqual(['Right']);
+    timers.advance(250);
+    await flush();
+    expect(last()?.sent.filter((m) => m.type === 'preview-frame')).toHaveLength(2);
+
+    // Ciclo periódico de 2000ms (mantendo watchdog vivo com ping)
+    last()?.receive({ type: 'ping', ts: 2000 });
+    timers.advance(1750);
+    await flush();
+    expect(last()?.sent.filter((m) => m.type === 'preview-frame')).toHaveLength(3);
+
+    // Desliga preview -> para imediatamente (0 tráfego adicional)
+    last()?.receive({ type: 'preview-config', enabled: false, intervalMs: 2000 });
+    expect(controller.getSnapshot().previewActive).toBe(false);
+    const framesBefore = last()?.sent.filter((m) => m.type === 'preview-frame').length ?? 0;
+    last()?.receive({ type: 'ping', ts: 4000 });
+    timers.advance(4000);
+    await flush();
+    expect(last()?.sent.filter((m) => m.type === 'preview-frame')).toHaveLength(framesBefore);
+  });
+
+  it('evita capturas sobrepostas (lock capturing) e sinaliza permissionMissing sem afetar slides', async () => {
+    let resolvePending: ((f: CapturedFrame) => void) | null = null;
+    let calls = 0;
+    const screenCapture: ScreenCapture = {
+      listDisplays: () => [{ id: '1', label: 'Tela 1', isPrimary: true, width: 1920, height: 1080 }],
+      captureJpeg: () => {
+        calls++;
+        return new Promise<CapturedFrame>((resolve) => {
+          resolvePending = resolve;
+        });
+      }
+    };
+
+    const { controller, pressed, last, timers, goOnline, flush } = setup({ screenCapture });
+    await goOnline();
+    last()?.receive({ type: 'preview-config', enabled: true, intervalMs: 2000 });
+    expect(calls).toBe(1);
+
+    // Enquanto a 1ª captura está em voo, comando de slide injeta normal e disparo de 250ms não empilha 2ª captura
+    last()?.receive({ type: 'command', command: 'next', seq: 1, issuedAt: 100 });
+    await flush();
+    expect(pressed).toEqual(['Right']);
+    timers.advance(250);
+    expect(calls).toBe(1);
+
+    resolvePending!({
+      jpegBase64: '',
+      width: 0,
+      height: 0,
+      capturedAt: 500,
+      permissionMissing: true
+    });
+    await flush();
+    expect(controller.getSnapshot().screenPermissionMissing).toBe(true);
   });
 });

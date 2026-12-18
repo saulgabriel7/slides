@@ -1,4 +1,4 @@
-import { nextBackoff, parseServerMessage, type SlideCommand } from '@slidehub/protocol';
+import { nextBackoff, parseServerMessage, type ReceiverInfo, type SlideCommand } from '@slidehub/protocol';
 
 export interface MobileSocket {
   send(data: string): void;
@@ -15,11 +15,22 @@ export interface MobileTimers {
 
 export type MobileState = 'connecting' | 'online' | 'reconnecting' | 'unauthorized';
 
+export interface MobilePreviewItem {
+  receiverId: string;
+  name: string;
+  jpegBase64: string;
+  capturedAt: number;
+  permissionMissing?: boolean;
+}
+
 export interface MobileSnapshot {
   state: MobileState;
   receiversOnline: number;
   receiversTotal: number;
+  receivers: ReceiverInfo[];
   armed: boolean;
+  previewEnabled: boolean;
+  previews: Record<string, MobilePreviewItem>;
 }
 
 export interface MobileClientOptions {
@@ -39,7 +50,10 @@ export class MobileClient {
   private state: MobileState = 'connecting';
   private receiversOnline = 0;
   private receiversTotal = 0;
+  private receivers: ReceiverInfo[] = [];
   private armed = false;
+  private previewEnabled = false;
+  private previews: Record<string, MobilePreviewItem> = {};
   private socket: MobileSocket | null = null;
   private attempt = 0;
   private seq = 0;
@@ -59,8 +73,23 @@ export class MobileClient {
       state: this.state,
       receiversOnline: this.receiversOnline,
       receiversTotal: this.receiversTotal,
-      armed: this.armed
+      receivers: this.receivers,
+      armed: this.armed,
+      previewEnabled: this.previewEnabled,
+      previews: this.previews
     };
+  }
+
+  setPreviewEnabled(enabled: boolean): void {
+    if (this.previewEnabled === enabled) return;
+    this.previewEnabled = enabled;
+    if (!enabled) {
+      this.previews = {};
+    }
+    if (this.state === 'online' && this.socket) {
+      this.socket.send(JSON.stringify({ type: 'preview-subscribe', enabled }));
+    }
+    this.emit();
   }
 
   connect(): void {
@@ -129,16 +158,35 @@ export class MobileClient {
       case 'welcome':
         this.state = 'online';
         this.attempt = 0;
+        if (this.previewEnabled) {
+          socket.send(JSON.stringify({ type: 'preview-subscribe', enabled: true }));
+        }
         this.emit();
         break;
       case 'ping':
         socket.send(JSON.stringify({ type: 'pong', ts: msg.ts }));
         break;
       case 'status':
+        this.receivers = msg.receivers;
         this.receiversOnline = msg.receivers.filter((r) => r.state === 'online').length;
         this.receiversTotal = msg.receivers.length;
         this.armed = msg.armed;
         this.emit();
+        break;
+      case 'preview-update':
+        if (this.previewEnabled) {
+          this.previews = {
+            ...this.previews,
+            [msg.receiverId]: {
+              receiverId: msg.receiverId,
+              name: msg.name,
+              jpegBase64: msg.jpegBase64,
+              capturedAt: msg.capturedAt,
+              permissionMissing: msg.permissionMissing
+            }
+          };
+          this.emit();
+        }
         break;
       case 'error':
         if (msg.code === 'unauthorized') {

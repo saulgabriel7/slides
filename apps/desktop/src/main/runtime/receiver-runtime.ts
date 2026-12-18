@@ -2,7 +2,14 @@ import type { Platform, SlideKey } from '@slidehub/protocol';
 import type { ModeRuntime } from '../core/mode-controller';
 import { ReceiverController } from '../core/receiver';
 import type { Settings } from '../core/settings';
-import type { ConnectionFactory, KeyInjector, LanDiscovery, PermissionChecker, Timers } from '../ports';
+import type {
+  ConnectionFactory,
+  KeyInjector,
+  LanDiscovery,
+  PermissionChecker,
+  ScreenCapture,
+  Timers
+} from '../ports';
 import type { PermissionInfo, ReceiverView } from '../../shared/types';
 
 export interface ReceiverRuntimeDeps {
@@ -13,6 +20,7 @@ export interface ReceiverRuntimeDeps {
   permission: PermissionChecker;
   connect: ConnectionFactory;
   timers: Timers;
+  screenCapture?: ScreenCapture;
   /** Identificador estável deste PC (o Servidor reconhece reconexões). */
   clientId: string;
   onView: (view: ReceiverView) => void;
@@ -21,6 +29,7 @@ export interface ReceiverRuntimeDeps {
 export interface ReceiverRuntime extends ModeRuntime {
   getView(): ReceiverView;
   setManualHost(host: string): void;
+  setPreviewDisplay(displayId: string): void;
   testKey(key: SlideKey, delayMs?: number): Promise<void>;
   recheckPermission(): void;
 }
@@ -42,7 +51,8 @@ export async function startReceiverRuntime(deps: ReceiverRuntimeDeps): Promise<R
     discovery: deps.discovery,
     injector: deps.injector,
     connect: deps.connect,
-    timers: deps.timers
+    timers: deps.timers,
+    screenCapture: deps.screenCapture
   });
 
   const getView = (): ReceiverView => ({
@@ -66,6 +76,9 @@ export async function startReceiverRuntime(deps: ReceiverRuntimeDeps): Promise<R
       manualHost = host;
       controller.setManualHost(host);
       emit();
+    },
+    setPreviewDisplay(displayId) {
+      controller.setSelectedDisplay(displayId);
     },
     async testKey(key, delayMs = 0) {
       if (delayMs > 0) await new Promise((resolve) => setTimeout(resolve, delayMs));

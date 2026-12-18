@@ -1,5 +1,6 @@
 import { timingSafeEqual } from 'node:crypto';
 import {
+  PREVIEW_DEFAULT_INTERVAL_MS,
   PROTOCOL_VERSION,
   parseClientMessage,
   type ClientMessage,
@@ -10,7 +11,7 @@ import {
   type ServerMessage,
   type SlideCommand
 } from '@slidehub/protocol';
-import type { DispatchSource, LastDispatch } from '../../shared/types';
+import type { DispatchSource, LastDispatch, PreviewFrameInfo } from '../../shared/types';
 import type { Clock, Transport } from '../ports';
 
 const MAX_LATENCY_SAMPLES = 5;
@@ -42,6 +43,7 @@ export interface HubOptions {
   token: string;
   clock: Clock;
   maxMissedPongs?: number;
+  previewIntervalMs?: number;
 }
 
 export interface BroadcastResult {
@@ -67,10 +69,16 @@ export class Hub {
   private seq = 0;
   private presenter = { armed: false, lastKey: null as string | null };
   private lastDispatch: LastDispatch | null = null;
+  private desktopPreviewEnabled = false;
+  private previewBroadcasting = false;
+  private readonly mobilePreviewSubscribers = new Set<string>();
+  private readonly previewFrames = new Map<string, PreviewFrameInfo>();
   private readonly maxMissed: number;
+  private readonly previewIntervalMs: number;
 
   constructor(private readonly opts: HubOptions) {
     this.maxMissed = opts.maxMissedPongs ?? DEFAULT_MAX_MISSED;
+    this.previewIntervalMs = opts.previewIntervalMs ?? PREVIEW_DEFAULT_INTERVAL_MS;
   }
 
   onChange(cb: () => void): void {
@@ -114,9 +122,12 @@ export class Hub {
     const client = this.clients.get(transportId);
     if (!client) return;
     this.clients.delete(transportId);
+    this.mobilePreviewSubscribers.delete(transportId);
     if (client.role === 'receiver' && client.clientId) {
       this.offline.set(client.clientId, { name: client.name, platform: client.platform });
+      this.previewFrames.delete(client.clientId);
     }
+    this.syncPreviewDemand();
     this.afterChange();
   }
 
@@ -150,6 +161,22 @@ export class Hub {
 
   getLastDispatch(): LastDispatch | null {
     return this.lastDispatch;
+  }
+
+  isDesktopPreviewEnabled(): boolean {
+    return this.desktopPreviewEnabled;
+  }
+
+  setDesktopPreviewEnabled(enabled: boolean): void {
+    if (this.desktopPreviewEnabled === enabled) return;
+    this.desktopPreviewEnabled = enabled;
+    this.syncPreviewDemand();
+    this.notify();
+  }
+
+  getPreviews(): Record<string, PreviewFrameInfo> {
+    if (!this.desktopPreviewEnabled) return {};
+    return Object.fromEntries(this.previewFrames);
   }
 
   /** Chamado periodicamente (2 s) pelo adaptador: ping, detecção de queda e status. */
@@ -230,6 +257,69 @@ export class Hub {
         return;
       }
       this.broadcastCommand(msg.command, 'mobile');
+      return;
+    }
+    if (msg.type === 'preview-subscribe') {
+      if (client.role !== 'mobile') {
+        this.sendError(client, 'forbidden', 'Somente o controle mobile pode assinar preview');
+        return;
+      }
+      if (msg.enabled) {
+        this.mobilePreviewSubscribers.add(client.transport.id);
+        this.syncPreviewDemand();
+        for (const frame of this.previewFrames.values()) {
+          this.send(client, {
+            type: 'preview-update',
+            receiverId: frame.receiverId,
+            name: frame.name,
+            jpegBase64: frame.jpegBase64,
+            capturedAt: frame.capturedAt,
+            permissionMissing: frame.permissionMissing
+          });
+        }
+      } else {
+        this.mobilePreviewSubscribers.delete(client.transport.id);
+        this.syncPreviewDemand();
+      }
+      return;
+    }
+    if (msg.type === 'preview-frame') {
+      if (client.role !== 'receiver' || !client.clientId) {
+        this.sendError(client, 'forbidden', 'Somente receptores podem enviar preview-frame');
+        return;
+      }
+      if (!this.isPreviewWanted()) return;
+      const info: PreviewFrameInfo = {
+        receiverId: client.clientId,
+        name: client.name,
+        jpegBase64: msg.jpegBase64,
+        width: msg.width,
+        height: msg.height,
+        capturedAt: msg.capturedAt,
+        displayLabel: msg.displayLabel,
+        permissionMissing: msg.permissionMissing
+      };
+      this.previewFrames.set(client.clientId, info);
+      if (this.mobilePreviewSubscribers.size > 0) {
+        const update = this.encode({
+          type: 'preview-update',
+          receiverId: info.receiverId,
+          name: info.name,
+          jpegBase64: info.jpegBase64,
+          capturedAt: info.capturedAt,
+          permissionMissing: info.permissionMissing
+        });
+        for (const transportId of this.mobilePreviewSubscribers) {
+          const mobileClient = this.clients.get(transportId);
+          if (!mobileClient || mobileClient.role !== 'mobile') continue;
+          try {
+            mobileClient.transport.send(update);
+          } catch {
+            // socket quebrado será limpo no close
+          }
+        }
+      }
+      if (this.desktopPreviewEnabled) this.notify();
     }
   }
 
@@ -254,18 +344,50 @@ export class Hub {
     client.name = msg.name;
     client.platform = msg.platform;
     this.send(client, { type: 'welcome', protocolVersion: PROTOCOL_VERSION, serverId: this.opts.serverId });
+    if (msg.role === 'receiver' && this.isPreviewWanted()) {
+      this.send(client, { type: 'preview-config', enabled: true, intervalMs: this.previewIntervalMs });
+    }
     this.afterChange();
   }
 
   private drop(client: ClientState): void {
     this.clients.delete(client.transport.id);
+    this.mobilePreviewSubscribers.delete(client.transport.id);
     if (client.role === 'receiver' && client.clientId) {
       this.offline.set(client.clientId, { name: client.name, platform: client.platform });
+      this.previewFrames.delete(client.clientId);
     }
+    this.syncPreviewDemand();
     try {
       client.transport.close();
     } catch {
       // já fechado
+    }
+  }
+
+  private isPreviewWanted(): boolean {
+    return this.desktopPreviewEnabled || this.mobilePreviewSubscribers.size > 0;
+  }
+
+  private syncPreviewDemand(): void {
+    const wanted = this.isPreviewWanted();
+    if (wanted === this.previewBroadcasting) return;
+    this.previewBroadcasting = wanted;
+    if (!wanted) {
+      this.previewFrames.clear();
+    }
+    const payload = this.encode({
+      type: 'preview-config',
+      enabled: wanted,
+      intervalMs: this.previewIntervalMs
+    });
+    for (const client of this.clients.values()) {
+      if (client.role !== 'receiver') continue;
+      try {
+        client.transport.send(payload);
+      } catch {
+        // ignorado
+      }
     }
   }
 

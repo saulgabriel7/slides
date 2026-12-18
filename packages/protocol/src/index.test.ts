@@ -146,4 +146,68 @@ describe('@slidehub/protocol', () => {
       expect(decodeBeacon(raw)).toBeNull();
     });
   });
+
+  describe('preview messages', () => {
+    it('valida preview-config (Servidor -> Receptor) e rejeita intervalMs inválido', () => {
+      expect(
+        parseServerMessage({ type: 'preview-config', enabled: true, intervalMs: 2000 }).success
+      ).toBe(true);
+      expect(
+        parseServerMessage({ type: 'preview-config', enabled: false, intervalMs: 2000 }).success
+      ).toBe(true);
+      expect(
+        parseServerMessage({ type: 'preview-config', enabled: true, intervalMs: 10 }).success
+      ).toBe(false);
+    });
+
+    it('valida preview-frame (Receptor -> Servidor) e bloqueia jpegBase64 acima de 140_000 chars', () => {
+      expect(
+        parseClientMessage({
+          type: 'preview-frame',
+          jpegBase64: '/9j/4AAQSkZJRg==',
+          width: 480,
+          height: 270,
+          capturedAt: 1000,
+          displayLabel: 'Tela 2 (Externa)'
+        }).success
+      ).toBe(true);
+
+      expect(
+        parseClientMessage({
+          type: 'preview-frame',
+          jpegBase64: '',
+          width: 0,
+          height: 0,
+          capturedAt: 1000,
+          permissionMissing: true
+        }).success
+      ).toBe(true);
+
+      expect(
+        parseClientMessage({
+          type: 'preview-frame',
+          jpegBase64: 'A'.repeat(140_001),
+          width: 480,
+          height: 270,
+          capturedAt: 1000
+        }).success
+      ).toBe(false);
+    });
+
+    it('valida preview-subscribe (Mobile -> Servidor) e preview-update (Servidor -> Mobile)', () => {
+      expect(parseClientMessage({ type: 'preview-subscribe', enabled: true }).success).toBe(true);
+      expect(parseClientMessage({ type: 'preview-subscribe', enabled: 'yes' }).success).toBe(false);
+
+      expect(
+        parseServerMessage({
+          type: 'preview-update',
+          receiverId: 'tela-1',
+          name: 'Tela Esquerda',
+          jpegBase64: 'abc',
+          capturedAt: 2000,
+          permissionMissing: false
+        }).success
+      ).toBe(true);
+    });
+  });
 });

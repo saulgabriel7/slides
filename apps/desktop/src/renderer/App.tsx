@@ -94,6 +94,7 @@ export function App() {
           onSetTesting={(testing) => void bridge.setTesting(testing)}
           onSetDebounce={(ms) => void bridge.setDebounce(ms)}
           onSetInvertPresenter={(invert) => void bridge.setInvertPresenter(invert)}
+          onSetPreviewEnabled={(enabled) => void bridge.setPreviewEnabled(enabled)}
           onSendCommand={(command) => void bridge.sendCommand(command)}
           onRefreshUsb={() => void bridge.refreshUsbDevices()}
           onSetPreferredUsb={(deviceId) => void bridge.setPreferredUsb(deviceId)}
@@ -107,6 +108,7 @@ export function App() {
           receiver={view.receiver}
           startMinimized={view.settings.startMinimized}
           onSetManualHost={(host) => void bridge.setManualHost(host)}
+          onSetPreviewDisplay={(displayId) => void bridge.setPreviewDisplay(displayId)}
           onSetStartMinimized={(value) => void bridge.setStartMinimized(value)}
           onTestKey={(key) => bridge.testKey(key)}
           onHideToTray={() => void bridge.hideToTray()}

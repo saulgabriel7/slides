@@ -4,6 +4,9 @@ export const PROTOCOL_VERSION = 1 as const;
 export const DEFAULT_PORT = 47800;
 export const BEACON_PORT = 47800;
 export const BEACON_MAX_BYTES = 512;
+export const PREVIEW_MAX_BASE64_CHARS = 140_000;
+export const PREVIEW_DEFAULT_INTERVAL_MS = 2000;
+export const WS_MAX_PAYLOAD_BYTES = 256 * 1024;
 
 export const AppModeSchema = z.enum(['server', 'receiver']);
 export type AppMode = z.infer<typeof AppModeSchema>;
@@ -57,6 +60,19 @@ export const ClientMessageSchema = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('pong'),
     ts: z.number().int().nonnegative()
+  }),
+  z.object({
+    type: z.literal('preview-frame'),
+    jpegBase64: z.string().max(PREVIEW_MAX_BASE64_CHARS),
+    width: z.number().int().nonnegative().max(4096),
+    height: z.number().int().nonnegative().max(4096),
+    capturedAt: z.number().int().nonnegative(),
+    displayLabel: z.string().max(64).optional(),
+    permissionMissing: z.boolean().optional()
+  }),
+  z.object({
+    type: z.literal('preview-subscribe'),
+    enabled: z.boolean()
   })
 ]);
 export type ClientMessage = z.infer<typeof ClientMessageSchema>;
@@ -87,6 +103,19 @@ export const ServerMessageSchema = z.discriminatedUnion('type', [
     type: z.literal('error'),
     code: z.string().min(1),
     message: z.string().min(1)
+  }),
+  z.object({
+    type: z.literal('preview-config'),
+    enabled: z.boolean(),
+    intervalMs: z.number().int().min(250).max(60_000)
+  }),
+  z.object({
+    type: z.literal('preview-update'),
+    receiverId: z.string().min(1).max(64),
+    name: z.string().min(1).max(64),
+    jpegBase64: z.string().max(PREVIEW_MAX_BASE64_CHARS),
+    capturedAt: z.number().int().nonnegative(),
+    permissionMissing: z.boolean().optional()
   })
 ]);
 export type ServerMessage = z.infer<typeof ServerMessageSchema>;

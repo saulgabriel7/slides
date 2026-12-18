@@ -9,6 +9,7 @@ interface ReceiverPanelProps {
   receiver: ReceiverView;
   startMinimized: boolean;
   onSetManualHost: (host: string) => void;
+  onSetPreviewDisplay: (displayId: string) => void;
   onSetStartMinimized: (value: boolean) => void;
   onTestKey: (key: SlideKey) => Promise<{ ok: boolean; error: string | null }>;
   onHideToTray: () => void;
@@ -30,6 +31,7 @@ export function ReceiverPanel({
   receiver,
   startMinimized,
   onSetManualHost,
+  onSetPreviewDisplay,
   onSetStartMinimized,
   onTestKey,
   onHideToTray,
@@ -114,6 +116,34 @@ export function ReceiverPanel({
           <p className="mt-3 rounded-[10px] border border-[#e7000b]/20 bg-[#fafafa] px-3 py-2 text-xs font-medium text-[#e7000b]">
             {receiver.detail}
           </p>
+        )}
+
+        {receiver.previewActive && receiver.screenPermissionMissing && (
+          <p className="mt-3 rounded-[10px] border border-[#e5e5e5] bg-[#fafafa] px-3 py-2 text-xs text-[#737373]">
+            <span className="font-medium text-[#171717]">Preview sem permissão:</span> o avanço de slides
+            continua funcionando normalmente, mas para enviar a miniatura da tela ative{' '}
+            <span className="font-medium text-[#171717]">Gravação de Tela</span> nos Ajustes do macOS.
+          </p>
+        )}
+
+        {receiver.displays.length > 1 && (
+          <div className="mt-3 flex items-center justify-between gap-3 rounded-[10px] bg-[#fafafa] px-3 py-2 text-xs">
+            <label htmlFor="preview-display-select" className="text-[#737373]">
+              Monitor do preview
+            </label>
+            <select
+              id="preview-display-select"
+              value={receiver.selectedDisplayId}
+              onChange={(e) => onSetPreviewDisplay(e.target.value)}
+              className="h-7 max-w-[240px] truncate rounded-[18px] bg-white px-3 text-xs font-medium text-[#0a0a0a] border border-[#e5e5e5] focus:outline-2 focus:outline-[#0a0a0a]"
+            >
+              {receiver.displays.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.label} ({d.width}×{d.height})
+                </option>
+              ))}
+            </select>
+          </div>
         )}
 
         {receiver.lastCommand && (

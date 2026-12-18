@@ -1,9 +1,10 @@
+import { WS_MAX_PAYLOAD_BYTES } from '@slidehub/protocol';
 import WebSocket from 'ws';
 import type { ClientConnection, ConnectionFactory } from '../ports';
 
 /** Conexão WebSocket do Receptor com o Servidor (fecha uma única vez, mesmo com error+close). */
 export const createWsConnection: ConnectionFactory = (url): ClientConnection => {
-  const ws = new WebSocket(url, { handshakeTimeout: 4000, perMessageDeflate: false, maxPayload: 4096 });
+  const ws = new WebSocket(url, { handshakeTimeout: 4000, perMessageDeflate: false, maxPayload: WS_MAX_PAYLOAD_BYTES });
   let closeCb: () => void = () => undefined;
   let closedOnce = false;
   const fireClose = () => {

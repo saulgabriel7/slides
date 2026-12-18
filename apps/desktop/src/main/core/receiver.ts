@@ -1,11 +1,21 @@
 import {
+  PREVIEW_DEFAULT_INTERVAL_MS,
   PROTOCOL_VERSION,
   commandToNativeKey,
   parseServerMessage,
   type Platform,
   type SlideCommand
 } from '@slidehub/protocol';
-import type { ClientConnection, ConnectionFactory, DiscoveredHub, KeyInjector, LanDiscovery, Timers } from '../ports';
+import type { DisplayInfo } from '../../shared/types';
+import type {
+  ClientConnection,
+  ConnectionFactory,
+  DiscoveredHub,
+  KeyInjector,
+  LanDiscovery,
+  ScreenCapture,
+  Timers
+} from '../ports';
 import { nextBackoff, parseHostPort, toWsUrl, type HostPort } from './reconnect';
 
 export type ReceiverState = 'searching' | 'connecting' | 'online' | 'incompatible';
@@ -17,6 +27,10 @@ export interface ReceiverSnapshot {
   latencyMs: number | null;
   detail: string | null;
   lastCommand: { command: SlideCommand; at: number } | null;
+  displays: DisplayInfo[];
+  selectedDisplayId: string;
+  previewActive: boolean;
+  screenPermissionMissing: boolean;
 }
 
 export interface ReceiverOptions {
@@ -28,6 +42,8 @@ export interface ReceiverOptions {
   injector: KeyInjector;
   connect: ConnectionFactory;
   timers: Timers;
+  screenCapture?: ScreenCapture;
+  preferredDisplayId?: string;
   /** Tempo sem beacon antes de usar o IP manual. */
   fallbackAfterMs?: number;
 }
@@ -36,6 +52,12 @@ const DEFAULT_FALLBACK_MS = 5000;
 /** Sem nenhuma mensagem do Servidor (ping a cada 2 s) por este tempo → rede caiu. */
 const WATCHDOG_MS = 6000;
 const MANUAL_AFTER_ATTEMPTS = 3;
+const POST_COMMAND_CAPTURE_DELAY_MS = 250;
+
+function chooseDisplayId(displays: DisplayInfo[], preferredId: string): string {
+  if (preferredId && displays.some((d) => d.id === preferredId)) return preferredId;
+  return displays.find((d) => !d.isPrimary)?.id ?? displays[0]?.id ?? '';
+}
 
 /**
  * Controlador do Receptor: descoberta → conexão → comandos → injeção de tecla,
@@ -55,6 +77,14 @@ export class ReceiverController {
   private lastSeq = 0;
   private retryHandle: unknown = null;
   private watchdogHandle: unknown = null;
+  private previewTimerHandle: unknown = null;
+  private postCommandTimerHandle: unknown = null;
+  private previewActive = false;
+  private previewIntervalMs: number = PREVIEW_DEFAULT_INTERVAL_MS;
+  private screenPermissionMissing = false;
+  private capturing = false;
+  private displays: DisplayInfo[] = [];
+  private selectedDisplayId = '';
   private stopped = true;
   private manualHost: string;
   private queue: Promise<void> = Promise.resolve();
@@ -62,6 +92,7 @@ export class ReceiverController {
 
   constructor(private readonly opts: ReceiverOptions) {
     this.manualHost = opts.manualHost;
+    this.refreshDisplays(opts.preferredDisplayId ?? '');
   }
 
   onState(cb: (s: ReceiverSnapshot) => void): void {
@@ -74,12 +105,17 @@ export class ReceiverController {
       server: this.server,
       latencyMs: this.latencyMs,
       detail: this.incompatibleDetail ?? this.injectError,
-      lastCommand: this.lastCommand
+      lastCommand: this.lastCommand,
+      displays: this.displays,
+      selectedDisplayId: this.selectedDisplayId,
+      previewActive: this.previewActive,
+      screenPermissionMissing: this.screenPermissionMissing
     };
   }
 
   async start(): Promise<void> {
     this.stopped = false;
+    this.refreshDisplays(this.selectedDisplayId);
     this.state = 'searching';
     this.emit();
     await this.opts.discovery.discover((hub) => this.onBeacon(hub));
@@ -88,6 +124,7 @@ export class ReceiverController {
 
   async stop(): Promise<void> {
     this.stopped = true;
+    this.stopPreview();
     this.clearRetry();
     this.clearWatchdog();
     await this.opts.discovery.stopDiscovering();
@@ -99,6 +136,14 @@ export class ReceiverController {
   setManualHost(host: string): void {
     this.manualHost = host;
     if (!this.stopped && this.state === 'searching') this.scheduleRetry();
+  }
+
+  setSelectedDisplay(displayId: string): void {
+    this.refreshDisplays(displayId);
+    this.emit();
+    if (this.previewActive) {
+      void this.captureAndSend();
+    }
   }
 
   private onBeacon(hub: DiscoveredHub): void {
@@ -170,7 +215,16 @@ export class ReceiverController {
         this.lastSeq = msg.seq;
         this.lastCommand = { command: msg.command, at: Date.now() };
         this.inject(msg.command);
+        if (this.previewActive) this.schedulePostCommandCapture();
         this.emit();
+        break;
+      case 'preview-config':
+        if (msg.enabled) {
+          this.startPreview(msg.intervalMs);
+        } else {
+          this.stopPreview();
+          this.emit();
+        }
         break;
       case 'status': {
         const self = msg.receivers.find((r) => r.id === this.opts.clientId);
@@ -229,12 +283,106 @@ export class ReceiverController {
 
   private onClose(): void {
     this.clearWatchdog();
+    this.stopPreview();
     this.conn = null;
     this.latencyMs = null;
     if (this.stopped || this.state === 'incompatible') return;
     this.state = 'searching';
     this.emit();
     this.scheduleRetry();
+  }
+
+  private refreshDisplays(preferredId: string): void {
+    if (!this.opts.screenCapture) return;
+    this.displays = this.opts.screenCapture.listDisplays();
+    this.selectedDisplayId = chooseDisplayId(this.displays, preferredId);
+  }
+
+  private startPreview(intervalMs: number): void {
+    this.previewIntervalMs = intervalMs;
+    const wasActive = this.previewActive;
+    this.previewActive = true;
+    this.refreshDisplays(this.selectedDisplayId);
+    this.emit();
+    this.clearPreviewTimer();
+    this.scheduleNextPreviewTick();
+    if (!wasActive) {
+      void this.captureAndSend();
+    }
+  }
+
+  private stopPreview(): void {
+    this.previewActive = false;
+    this.screenPermissionMissing = false;
+    this.clearPreviewTimer();
+    this.clearPostCommandTimer();
+  }
+
+  private scheduleNextPreviewTick(): void {
+    this.clearPreviewTimer();
+    if (!this.previewActive || this.stopped || this.state !== 'online') return;
+    this.previewTimerHandle = this.opts.timers.setTimeout(() => {
+      this.previewTimerHandle = null;
+      if (!this.previewActive || this.stopped || this.state !== 'online') return;
+      void this.captureAndSend();
+      this.scheduleNextPreviewTick();
+    }, this.previewIntervalMs);
+  }
+
+  private schedulePostCommandCapture(): void {
+    this.clearPostCommandTimer();
+    if (!this.previewActive || this.stopped || this.state !== 'online') return;
+    this.postCommandTimerHandle = this.opts.timers.setTimeout(() => {
+      this.postCommandTimerHandle = null;
+      void this.captureAndSend();
+    }, POST_COMMAND_CAPTURE_DELAY_MS);
+  }
+
+  private clearPreviewTimer(): void {
+    if (this.previewTimerHandle !== null) {
+      this.opts.timers.clearTimeout(this.previewTimerHandle);
+      this.previewTimerHandle = null;
+    }
+  }
+
+  private clearPostCommandTimer(): void {
+    if (this.postCommandTimerHandle !== null) {
+      this.opts.timers.clearTimeout(this.postCommandTimerHandle);
+      this.postCommandTimerHandle = null;
+    }
+  }
+
+  private async captureAndSend(): Promise<void> {
+    if (!this.previewActive || this.stopped || this.state !== 'online' || !this.conn || !this.opts.screenCapture) {
+      return;
+    }
+    if (this.capturing) return;
+    const conn = this.conn;
+    this.capturing = true;
+    try {
+      const frame = await this.opts.screenCapture.captureJpeg(this.selectedDisplayId || undefined);
+      if (!this.previewActive || this.stopped || this.state !== 'online' || this.conn !== conn || !frame) {
+        return;
+      }
+      const missing = frame.permissionMissing === true;
+      if (missing !== this.screenPermissionMissing) {
+        this.screenPermissionMissing = missing;
+        this.emit();
+      }
+      conn.send(
+        JSON.stringify({
+          type: 'preview-frame',
+          jpegBase64: frame.jpegBase64,
+          width: frame.width,
+          height: frame.height,
+          capturedAt: frame.capturedAt,
+          displayLabel: frame.displayLabel,
+          permissionMissing: frame.permissionMissing
+        })
+      );
+    } finally {
+      this.capturing = false;
+    }
   }
 
   private pickTarget(): HostPort | null {

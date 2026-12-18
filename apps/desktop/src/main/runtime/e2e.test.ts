@@ -8,7 +8,7 @@ import WebSocket from 'ws';
 import { DEFAULT_SETTINGS, type Settings } from '../core/settings';
 import { createWsConnection } from '../adapters/ws-client';
 import { UdpDiscovery } from '../adapters/udp-discovery';
-import type { KeyInjector, PermissionChecker, PresenterCapture } from '../ports';
+import type { KeyInjector, PermissionChecker, PresenterCapture, ScreenCapture } from '../ports';
 import { startReceiverRuntime, type ReceiverRuntime } from './receiver-runtime';
 import { startServerRuntime, type ServerRuntime } from './server-runtime';
 import type { ServerView } from '../../shared/types';
@@ -278,5 +278,83 @@ describe('E2E em processo: Servidor + 3 Receptores + mobile (H4)', () => {
     await waitFor(() => last.includes('Sem permissão'), 'detalhe de erro exibido');
     expect(last.startsWith('online|')).toBe(true);
     expect(last.endsWith('|false')).toBe(true);
+  });
+
+  it('preview ao vivo sob demanda: 0 capturas desligado, envia frames ao desktop e mobile inscrito, dispara pós-comando e zera ao desligar', { timeout: 15_000 }, async () => {
+    const capture = new FakeCapture();
+    const { getView } = await bootServer(capture);
+    let captureCount = 0;
+    const screenCapture: ScreenCapture = {
+      listDisplays: () => [
+        { id: '1', label: 'Tela 1', isPrimary: true, width: 1440, height: 900 },
+        { id: '2', label: 'Tela 2 (Externa)', isPrimary: false, width: 1920, height: 1080 }
+      ],
+      async captureJpeg(displayId) {
+        captureCount++;
+        return {
+          jpegBase64: `frame-${captureCount}-d${displayId ?? 'none'}`,
+          width: 480,
+          height: 270,
+          capturedAt: Date.now(),
+          displayLabel: 'Tela 2 (Externa)'
+        };
+      }
+    };
+
+    const injector = new RecordingInjector();
+    let receiverPreviewActive = false;
+    const r = await startReceiverRuntime({
+      settings: settings('Tela Palco'),
+      platform: 'darwin',
+      discovery: receiverDiscovery(0),
+      injector,
+      permission: granted,
+      connect: createWsConnection,
+      timers: realTimers,
+      screenCapture,
+      clientId: 'tela-palco',
+      onView: (v) => {
+        receiverPreviewActive = v.previewActive;
+      }
+    });
+    receivers.push(r);
+
+    await waitFor(() => getView().receivers.some((x) => x.state === 'online'), 'receptor online');
+    await wait(100);
+    expect(captureCount).toBe(0);
+    expect(receiverPreviewActive).toBe(false);
+
+    // Liga preview no desktop -> captura imediata do monitor externo (id '2')
+    server!.setPreviewEnabled(true);
+    await waitFor(() => Boolean(getView().previews['tela-palco']), '1º frame recebido no Servidor');
+    expect(getView().previews['tela-palco']?.jpegBase64).toBe('frame-1-d2');
+    expect(receiverPreviewActive).toBe(true);
+
+    // Mobile conecta com token válido e assina preview
+    const token = new URL(getView().url).searchParams.get('t')!;
+    const mob = new WebSocket(`ws://127.0.0.1:${getView().port}/ws`);
+    sockets.push(mob);
+    const mobUpdates: string[] = [];
+    mob.on('message', (raw) => {
+      const msg = JSON.parse(raw.toString()) as { type: string; jpegBase64?: string };
+      if (msg.type === 'preview-update' && msg.jpegBase64) mobUpdates.push(msg.jpegBase64);
+    });
+    await new Promise<void>((res) => mob.once('open', () => res()));
+    mob.send(JSON.stringify({ type: 'hello', clientId: 'mob-1', name: 'iPhone', platform: 'web', role: 'mobile', token }));
+    await waitFor(() => getView().mobileClients === 1, 'mobile online');
+    mob.send(JSON.stringify({ type: 'preview-subscribe', enabled: true }));
+    await waitFor(() => mobUpdates.length >= 1, 'mobile recebeu frame em cache');
+    expect(mobUpdates[0]).toBe('frame-1-d2');
+
+    // Disparo de comando -> captura pós-comando (~250ms) atualiza desktop e mobile
+    server!.sendCommand('next');
+    await waitFor(() => mobUpdates.some((u) => u === 'frame-2-d2'), 'frame pós-comando entregue');
+    expect(injector.keys()).toEqual(['Right']);
+
+    // Desliga desktop + mobile -> Receptor desliga previewActive e limpa cache
+    server!.setPreviewEnabled(false);
+    mob.send(JSON.stringify({ type: 'preview-subscribe', enabled: false }));
+    await waitFor(() => receiverPreviewActive === false, 'receptor parou preview');
+    expect(getView().previews).toEqual({});
   });
 });

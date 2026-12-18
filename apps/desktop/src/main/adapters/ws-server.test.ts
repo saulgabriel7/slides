@@ -205,10 +205,10 @@ describe('SlideHubServer — WebSocket na mesma porta (E1, E4)', () => {
     r.close();
   });
 
-  it('mensagem gigante (> 4 KB) derruba a conexão (maxPayload)', async () => {
+  it('mensagem gigante (> 256 KB) derruba a conexão (maxPayload)', async () => {
     const { port } = await start();
     const c = await Client.connect(port);
-    c.ws.send('x'.repeat(10_000));
+    c.ws.send('x'.repeat(300_000));
     await new Promise((r) => setTimeout(r, 100));
     expect(c.closed).toBe(true);
   });

@@ -8,6 +8,7 @@ import { z } from 'zod';
 import { IPC, type AppView, type ReceiverView, type ServerView } from '../shared/types';
 import { createKeyInjector } from './adapters/key-injector';
 import { createPermissionChecker } from './adapters/permissions';
+import { createElectronScreenCapture } from './adapters/screen-capture';
 import { FileSettingsStore } from './adapters/settings-file';
 import { TrayController } from './adapters/tray';
 import { UdpDiscovery } from './adapters/udp-discovery';
@@ -29,6 +30,8 @@ const ArmedPayload = z.object({ armed: z.boolean() });
 const TestingPayload = z.object({ testing: z.boolean() });
 const DebouncePayload = z.object({ ms: z.number().int().min(0).max(2000) });
 const InvertPresenterPayload = z.object({ invert: z.boolean() });
+const PreviewEnabledPayload = z.object({ enabled: z.boolean() });
+const PreviewDisplayPayload = z.object({ displayId: z.string().max(64) });
 const SendCommandPayload = z.object({ command: SlideCommandSchema });
 const PreferredUsbPayload = z.object({ deviceId: z.string().max(32) });
 const ManualHostPayload = z.object({ host: z.string().max(128) });
@@ -211,6 +214,16 @@ function registerIpc(): void {
     broadcastView();
   });
 
+  ipcMain.handle(IPC.setPreviewEnabled, (_e, raw: unknown) => {
+    const { enabled } = PreviewEnabledPayload.parse(raw);
+    serverRuntime?.setPreviewEnabled(enabled);
+  });
+
+  ipcMain.handle(IPC.setPreviewDisplay, (_e, raw: unknown) => {
+    const { displayId } = PreviewDisplayPayload.parse(raw);
+    receiverRuntime?.setPreviewDisplay(displayId);
+  });
+
   ipcMain.handle(IPC.sendCommand, (_e, raw: unknown) => {
     const { command } = SendCommandPayload.parse(raw);
     serverRuntime?.sendCommand(command);
@@ -333,6 +346,7 @@ async function bootstrap(): Promise<void> {
         permission: permissionChecker,
         connect: createWsConnection,
         timers: realTimers,
+        screenCapture: createElectronScreenCapture({ platform: process.platform }),
         clientId: stableClientId(),
         onView: (v) => {
           receiverView = v;

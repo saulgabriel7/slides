@@ -302,3 +302,110 @@ describe('Hub — status', () => {
     expect(hub.getMobileCount()).toBe(0);
   });
 });
+
+describe('Hub — preview sob demanda', () => {
+  it('começa desligado; liga preview-config nos receptores quando desktop OU mobile ativa, e desliga + limpa cache só quando ambos zeram', () => {
+    const { hub } = setup();
+    const r1 = new FakeTransport('r1');
+    const m1 = new FakeTransport('m1');
+    const m2 = new FakeTransport('m2');
+    helloReceiver(hub, r1, 'tela-1', 'Tela 1');
+    helloMobile(hub, m1, TOKEN);
+    helloMobile(hub, m2, TOKEN);
+
+    expect(hub.isDesktopPreviewEnabled()).toBe(false);
+    expect(r1.ofType('preview-config')).toHaveLength(0);
+
+    // Desktop liga preview -> Receptor recebe preview-config enabled=true
+    hub.setDesktopPreviewEnabled(true);
+    expect(hub.isDesktopPreviewEnabled()).toBe(true);
+    expect(r1.ofType('preview-config').at(-1)).toEqual({
+      type: 'preview-config',
+      enabled: true,
+      intervalMs: 2000
+    });
+
+    // Receptor envia frame -> fica em memória no desktop, mas NÃO vai para mobiles não inscritos
+    hub.receive(
+      'r1',
+      JSON.stringify({
+        type: 'preview-frame',
+        jpegBase64: 'frame1',
+        width: 480,
+        height: 270,
+        capturedAt: 5000,
+        displayLabel: 'Tela 2 (Externa)'
+      })
+    );
+    expect(hub.getPreviews()['tela-1']?.jpegBase64).toBe('frame1');
+    expect(m1.ofType('preview-update')).toHaveLength(0);
+    expect(m2.ofType('preview-update')).toHaveLength(0);
+
+    // Mobile m1 assina preview -> recebe o frame em cache imediatamente, sem reenviar preview-config duplicado ao receptor
+    const configsBefore = r1.ofType('preview-config').length;
+    hub.receive('m1', JSON.stringify({ type: 'preview-subscribe', enabled: true }));
+    expect(r1.ofType('preview-config')).toHaveLength(configsBefore);
+    expect(m1.ofType('preview-update')).toHaveLength(1);
+    expect(m1.ofType('preview-update')[0]).toMatchObject({
+      receiverId: 'tela-1',
+      name: 'Tela 1',
+      jpegBase64: 'frame1'
+    });
+
+    // Desktop desliga preview -> como m1 continua inscrito, receptor NÃO recebe enabled=false
+    hub.setDesktopPreviewEnabled(false);
+    expect(r1.ofType('preview-config')).toHaveLength(configsBefore);
+    expect(hub.getPreviews()).toEqual({});
+
+    // Novo frame chega -> vai apenas para m1 (m2 não inscrito não recebe)
+    hub.receive(
+      'r1',
+      JSON.stringify({
+        type: 'preview-frame',
+        jpegBase64: 'frame2',
+        width: 480,
+        height: 270,
+        capturedAt: 7000
+      })
+    );
+    expect(m1.ofType('preview-update').at(-1)?.jpegBase64).toBe('frame2');
+    expect(m2.ofType('preview-update')).toHaveLength(0);
+
+    // m1 desconecta -> interessados zeram -> receptor recebe enabled=false e cache é limpo
+    hub.disconnect('m1');
+    expect(r1.ofType('preview-config').at(-1)).toEqual({
+      type: 'preview-config',
+      enabled: false,
+      intervalMs: 2000
+    });
+  });
+
+  it('novo receptor que conecta com preview já ativo recebe preview-config imediatamente', () => {
+    const { hub } = setup();
+    hub.setDesktopPreviewEnabled(true);
+    const r2 = new FakeTransport('r2');
+    helloReceiver(hub, r2, 'tela-2', 'Tela 2');
+    expect(r2.ofType('preview-config')[0]).toEqual({
+      type: 'preview-config',
+      enabled: true,
+      intervalMs: 2000
+    });
+  });
+
+  it('bloqueia preview-frame vindo de mobile e preview-subscribe vindo de receptor', () => {
+    const { hub } = setup();
+    const r1 = new FakeTransport('r1');
+    const m1 = new FakeTransport('m1');
+    helloReceiver(hub, r1, 'tela-1');
+    helloMobile(hub, m1, TOKEN);
+
+    hub.receive('r1', JSON.stringify({ type: 'preview-subscribe', enabled: true }));
+    expect(r1.ofType('error').at(-1)?.code).toBe('forbidden');
+
+    hub.receive(
+      'm1',
+      JSON.stringify({ type: 'preview-frame', jpegBase64: 'x', width: 1, height: 1, capturedAt: 1 })
+    );
+    expect(m1.ofType('error').at(-1)?.code).toBe('forbidden');
+  });
+});

@@ -9,6 +9,25 @@ export interface UsbDevice {
   productId: string;
 }
 
+export interface DisplayInfo {
+  id: string;
+  label: string;
+  isPrimary: boolean;
+  width: number;
+  height: number;
+}
+
+export interface PreviewFrameInfo {
+  receiverId: string;
+  name: string;
+  jpegBase64: string;
+  width: number;
+  height: number;
+  capturedAt: number;
+  displayLabel?: string;
+  permissionMissing?: boolean;
+}
+
 export type PresenterMode = 'armed' | 'paused' | 'testing';
 
 export interface PresenterSignal {
@@ -68,6 +87,8 @@ export interface ServerView {
   lastSignal: PresenterSignal | null;
   debounceMs: number;
   invertPresenter: boolean;
+  previewEnabled: boolean;
+  previews: Record<string, PreviewFrameInfo>;
   usbDevices: UsbDevice[];
   preferredUsbId: string;
   permission: PermissionInfo;
@@ -83,6 +104,10 @@ export interface ReceiverView {
   name: string;
   manualHost: string;
   permission: PermissionInfo;
+  displays: DisplayInfo[];
+  selectedDisplayId: string;
+  previewActive: boolean;
+  screenPermissionMissing: boolean;
 }
 
 export interface AppView {
@@ -104,6 +129,8 @@ export interface SlideHubBridge {
   setTesting(testing: boolean): Promise<void>;
   setDebounce(ms: number): Promise<void>;
   setInvertPresenter(invert: boolean): Promise<void>;
+  setPreviewEnabled(enabled: boolean): Promise<void>;
+  setPreviewDisplay(displayId: string): Promise<void>;
   sendCommand(command: SlideCommand): Promise<void>;
   refreshUsbDevices(): Promise<void>;
   setPreferredUsb(deviceId: string): Promise<void>;
@@ -124,6 +151,8 @@ export const IPC = {
   setTesting: 'slidehub:set-testing',
   setDebounce: 'slidehub:set-debounce',
   setInvertPresenter: 'slidehub:set-invert-presenter',
+  setPreviewEnabled: 'slidehub:set-preview-enabled',
+  setPreviewDisplay: 'slidehub:set-preview-display',
   sendCommand: 'slidehub:send-command',
   refreshUsbDevices: 'slidehub:refresh-usb',
   setPreferredUsb: 'slidehub:set-preferred-usb',

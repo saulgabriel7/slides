@@ -3,13 +3,13 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import type { Duplex } from 'node:stream';
-import { DEFAULT_PORT } from '@slidehub/protocol';
+import { DEFAULT_PORT, WS_MAX_PAYLOAD_BYTES } from '@slidehub/protocol';
 import { WebSocketServer, WebSocket } from 'ws';
 import type { Hub } from '../core/hub';
 import type { Transport } from '../ports';
 
 const MAX_CLIENTS = 32;
-const MAX_PAYLOAD_BYTES = 4096;
+const MAX_PAYLOAD_BYTES = WS_MAX_PAYLOAD_BYTES;
 const ALLOWED_ROOT_ICONS = new Set(['favicon.svg', 'favicon.ico', 'apple-touch-icon.png']);
 
 const CONTENT_TYPES: Record<string, string> = {
